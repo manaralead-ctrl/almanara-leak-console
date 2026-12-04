@@ -389,6 +389,91 @@ def enrich():
     return jsonify(out)
 
 
+# phone-ish digit runs (9–15 digits, optional +, spaces/dashes), used
+# best-effort to surface candidate numbers from dark-web post content.
+_PHONE_RE = re.compile(r"\+?\d[\d\s\-()]{7,16}\d")
+
+
+def _extract_phones(text):
+    out = []
+    for m in _PHONE_RE.findall(text or ""):
+        digits = re.sub(r"\D", "", m)
+        if 9 <= len(digits) <= 15:
+            out.append("+" + digits if m.strip().startswith("+") else digits)
+    return out
+
+
+@app.post("/api/bulk-check")
+@login_required
+def bulk_check():
+    """Check several emails at once. For each: exposure counts across stealer
+    logs, combolists and dark web (reads only, no points spent), plus a
+    best-effort list of phone-like numbers found in dark-web post content.
+    Use it on accounts/leads you are authorised to assess."""
+    data = request.get_json(silent=True) or {}
+    raw = data.get("emails") or ""
+    if isinstance(raw, list):
+        parts = raw
+    else:
+        parts = re.split(r"[\s,;]+", str(raw))
+    emails, seen = [], set()
+    for p in parts:
+        e = p.strip().lower()
+        if e and "@" in e and e not in seen:
+            seen.add(e)
+            emails.append(e)
+    emails = emails[:15]  # keep within rate limits for a sync call
+    if not emails:
+        return jsonify({"detail": "اكتب إيميل واحد صحيح على الأقل"}), 400
+
+    results = []
+    for email in emails:
+        row = {"email": email, "stealer_total": 0, "combolist_total": 0,
+               "darkweb_total": 0, "weak_passwords": 0, "latest_seen": None,
+               "phones": [], "errors": []}
+        try:
+            st = lr_request("POST", "/search/email",
+                            params={"page": 1, "page_size": 100},
+                            json_body={"email": email, "is_email": True})
+            row["stealer_total"] = st.get("total", 0)
+            row["stealer_unlocked"] = st.get("total_unlocked", 0)
+            for it in st.get("items", []) or []:
+                if (it.get("password_strength") or 9) < 4:
+                    row["weak_passwords"] += 1
+                d = it.get("added_at")
+                if d and (row["latest_seen"] is None or d > row["latest_seen"]):
+                    row["latest_seen"] = d
+        except LRError as e:
+            row["errors"].append("stealer")
+        try:
+            cb = lr_request("POST", "/search/combolist/email",
+                            params={"page": 1, "page_size": 20},
+                            json_body={"email": email})
+            row["combolist_total"] = cb.get("total", 0)
+        except LRError:
+            row["errors"].append("combolist")
+        try:
+            dw = lr_request("POST", "/search/dark-web",
+                            params={"page": 1, "page_size": 10},
+                            json_body={"query": email})
+            row["darkweb_total"] = dw.get("total", 0)
+            phones = set()
+            local = email.split("@")[0]
+            for it in dw.get("items", []) or []:
+                c = it.get("content") or ""
+                # only scan lines that mention this email/local-part, to keep
+                # the numbers tied to it rather than to unrelated rows
+                for line in c.splitlines():
+                    if email in line or (len(local) >= 4 and local in line):
+                        for ph in _extract_phones(line):
+                            phones.add(ph)
+            row["phones"] = sorted(phones)[:5]
+        except LRError:
+            row["errors"].append("darkweb")
+        results.append(row)
+    return jsonify({"results": results, "count": len(results)})
+
+
 @app.get("/api/unlocked")
 @login_required
 def unlocked():

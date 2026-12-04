@@ -125,6 +125,7 @@
     <div class="brand"><div class="logo" style="font-size:17px">🏮 المنارة<small>لوحة التسريبات</small></div></div>
     <button data-tab="dash" class="on" onclick="go('dash')">📊 اللوحة</button>
     <button data-tab="enrich" onclick="go('enrich')">🔎 بحث شامل</button>
+    <button data-tab="bulk" onclick="go('bulk')">📋 فحص جماعي</button>
     <div class="seclabel">بحث</div>
     <button data-tab="email" onclick="go('email')">✉️ إيميل / رقم</button>
     <button data-tab="domain" onclick="go('domain')">🌐 دومين</button>
@@ -166,6 +167,20 @@
         </div>
       </div>
       <div id="enResult"></div>
+    </section>
+
+    <!-- BULK -->
+    <section data-pane="bulk" class="hidden">
+      <h1>فحص جماعي للإيميلات</h1>
+      <p class="sub">حط كذا إيميل (كل واحد في سطر، أو مفصولين بفاصلة)، وهيطلّعلك لكل واحد أرقام تعرّضه + أي أرقام تليفون محتملة من محتوى الدارك ويب. قراءة بس من غير صرف نقط. لحد ١٥ إيميل في المرة.<br>
+      ملاحظة: أرقام التليفون best-effort — LeakRadar مفيهوش خانة تليفون، فبتتستخرج من النص والنتيجة مش مضمونة.</p>
+      <div class="box">
+        <label>الإيميلات</label>
+        <textarea id="bulkInput" rows="5" placeholder="a@mail.com&#10;b@mail.com&#10;c@mail.com" dir="ltr"
+          style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 13px;font-size:14px;font-family:ui-monospace,monospace"></textarea>
+        <div style="margin-top:12px"><button class="btn" onclick="bulkCheck()">افحص الكل</button></div>
+      </div>
+      <div id="bulkResult"></div>
     </section>
 
     <!-- EMAIL -->
@@ -689,6 +704,33 @@ async function runEnrich(){
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
 function statHtml2(k,v,cls){return `<div class="stat"><div class="k">${esc(k)}</div><div class="v ${cls||''}">${fmt(v??0)}</div></div>`;}
+
+/* ---------- bulk email check ---------- */
+async function bulkCheck(){
+  const emails=$('#bulkInput').value.trim();
+  if(!emails){ toast('اكتب إيميل واحد على الأقل'); return; }
+  const box=$('#bulkResult'); box.innerHTML='<div class="spin">...بفحص كل إيميل عبر المصادر، استنى شوية</div>';
+  try{
+    const r=await api('/api/bulk-check',{method:'POST',body:JSON.stringify({emails})});
+    const rows=r.results||[];
+    if(!rows.length){ box.innerHTML='<div class="box"><div class="empty">مفيش إيميلات صحيحة</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>النتيجة (${rows.length} إيميل)</h3>
+      <table><thead><tr><th>الإيميل</th><th>سجلات السرقة</th><th>كومبوليست</th><th>دارك ويب</th><th>باسوردات ضعيفة</th><th>آخر ظهور</th><th>أرقام محتملة</th></tr></thead>
+      <tbody>${rows.map(x=>{
+        const risk=(x.stealer_total||0)+(x.combolist_total||0)>0;
+        return `<tr>
+          <td class="mono">${esc(x.email)}</td>
+          <td style="color:${x.stealer_total?'var(--red)':'var(--muted)'}">${fmt(x.stealer_total)}${x.stealer_unlocked?` <span class="pill open">${fmt(x.stealer_unlocked)}</span>`:''}</td>
+          <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
+          <td>${fmt(x.darkweb_total)}</td>
+          <td style="color:${x.weak_passwords?'var(--red)':'var(--muted)'}">${fmt(x.weak_passwords)}</td>
+          <td class="mono">${dshort(x.latest_seen)}</td>
+          <td class="mono">${(x.phones||[]).length?esc(x.phones.join('، ')):'—'}</td>
+        </tr>`;
+      }).join('')}</tbody></table>
+      <div class="hint">«سجلات السرقة» الرقم الصغير الأخضر = المفتوح منها. الأرقام المحتملة مستخرجة من نص الدارك ويب، راجعها قبل ما تعتمد عليها.</div></div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
 
 /* ---------- unlock flow (preview -> confirm -> spend) ---------- */
 async function previewUnlock(kind, extra){
