@@ -686,8 +686,8 @@ async function runEnrich(){
     const cards=`<div class="row" style="margin-bottom:16px">
       ${statHtml2('سجلات السرقة',s.stealer_total,'')}
       ${statHtml2('الكومبوليست',s.combolist_total,'p')}
+      ${statHtml2('خام (raw)',s.raw_total,'')}
       ${statHtml2('الدارك ويب',s.darkweb_total,'')}
-      ${statHtml2('مواقع مختلفة',s.distinct_sites,'')}
       ${statHtml2('باسوردات ضعيفة',s.weak_passwords,'r')}</div>`;
     const seen=s.latest_seen?`<div class="msg note">أحدث ظهور: ${esc(dshort(s.latest_seen))}</div>`:'';
     const sites=(s.sites_sample||[]).length?`<div class="box"><h3>عيّنة مواقع ظهر فيها</h3>
@@ -698,12 +698,24 @@ async function runEnrich(){
       `<div style="margin-top:14px"><button class="btn ghost sm" onclick="previewUnlock('email',lastEnrich)">🔓 فتح المقفول</button></div>`);
     if((cb.items||[]).length) blocks+=comboTable('الكومبوليست',cb);
     if((dw.items||[]).length) blocks+=`<div class="box"><h3>الدارك ويب</h3>${(dw.items||[]).map(dwPost).join('')}</div>`;
+    const rw=r.raw||{};
+    if((rw.items||rw.results||[]).length) blocks+=`<div class="box"><h3>بلوكات خام (raw) — ${fmt(r.raw_total||0)}</h3>
+      ${(rw.items||rw.results||[]).map(it=>{
+        const meta=[it.entry_name||it.file_name||it.path, it.folder_name||it.folder, it.category,
+          it.container_id?('حاوية '+it.container_id):null, it.ingested_at?dshort(it.ingested_at):null].filter(Boolean).map(esc).join(' · ');
+        return `<div class="dwpost"><div class="m">${meta} · ${it.unlocked?'<span class="pill open">مفتوح</span>':'<span class="pill lock">مقفول</span>'}</div>${it.content?`<div class="c">${esc(it.content)}</div>`:''}</div>`;
+      }).join('')}</div>`;
     const errs=(r.errors||[]).length?`<div class="msg note">بعض المصادر ما ردّتش: ${r.errors.map(e=>esc(e.src)).join(', ')}</div>`:'';
     const none = !blocks ? '<div class="box"><div class="empty">مفيش نتايج في أي مصدر 👍</div></div>' : '';
     box.innerHTML=cards+seen+errs+sites+blocks+none;
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
 function statHtml2(k,v,cls){return `<div class="stat"><div class="k">${esc(k)}</div><div class="v ${cls||''}">${fmt(v??0)}</div></div>`;}
+
+/* open one email's full detail (all datasets) in the بحث شامل tab */
+function openDetail(email){
+  go('enrich'); $('#enInput').value=email; runEnrich();
+}
 
 /* ---------- bulk email check ---------- */
 async function bulkCheck(){
@@ -719,7 +731,7 @@ async function bulkCheck(){
       <tbody>${rows.map(x=>{
         const risk=(x.stealer_total||0)+(x.combolist_total||0)>0;
         return `<tr>
-          <td class="mono">${esc(x.email)}</td>
+          <td class="mono"><a href="#" onclick="openDetail('${esc(x.email)}');return false" style="color:var(--gold2)">${esc(x.email)}</a></td>
           <td style="color:${x.stealer_total?'var(--red)':'var(--muted)'}">${fmt(x.stealer_total)}${x.stealer_unlocked?` <span class="pill open">${fmt(x.stealer_unlocked)}</span>`:''}</td>
           <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
           <td style="color:${x.raw_total?'var(--gold2)':'var(--muted)'}">${fmt(x.raw_total)}</td>

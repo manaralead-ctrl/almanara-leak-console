@@ -349,7 +349,7 @@ def enrich():
     except LRError as e:
         out["errors"].append({"src": "combolist", "detail": e.payload})
 
-    # 3) dark web mentions (clipped)
+    # 3) dark web mentions
     try:
         dw = lr_request("POST", "/search/dark-web",
                         params={"page": 1, "page_size": 10},
@@ -358,6 +358,22 @@ def enrich():
         out["darkweb"] = dw
     except LRError as e:
         out["errors"].append({"src": "darkweb", "detail": e.payload})
+
+    # 4) raw blocks (the structured email index misses records that live only
+    # in raw stealer-log files; the site surfaces these too)
+    try:
+        rw = lr_request("POST", "/search/raw",
+                        params={"page_size": 10},
+                        json_body={"q": value})
+        _clip_raw(rw)
+        out["raw"] = rw
+        try:
+            out["raw_total"] = lr_request("POST", "/search/raw/count",
+                                          json_body={"q": value}).get("total", 0)
+        except LRError:
+            out["raw_total"] = len(rw.get("items", []) or [])
+    except LRError as e:
+        out["errors"].append({"src": "raw", "detail": e.payload})
 
     # ---- summary across sources ----
     st = out["stealer"] or {}
@@ -380,6 +396,7 @@ def enrich():
         "stealer_unlocked": st.get("total_unlocked", 0),
         "combolist_total": cb.get("total", 0),
         "combolist_unlocked": cb.get("total_unlocked", 0),
+        "raw_total": out.get("raw_total", 0),
         "darkweb_total": dw.get("total", 0),
         "distinct_sites": len(sites),
         "weak_passwords": weak,
