@@ -1,0 +1,25 @@
+# Al-Manara Leak Console — Render Blueprint (free plan)
+# After the service is created, set the two secret env vars in the Render
+# dashboard (they are NOT in this file on purpose):
+#   LEAKRADAR_API_KEY  — your LeakRadar API key
+#   APP_PASSWORD       — the password to open the console
+services:
+  - type: web
+    name: almanara-leak-console
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    healthCheckPath: /healthz
+    envVars:
+      - key: LEAKRADAR_API_KEY
+        sync: false          # set it yourself in the dashboard (secret)
+      - key: APP_PASSWORD
+        sync: false          # set it yourself in the dashboard (secret)
+      - key: SECRET_KEY
+        generateValue: true  # Render makes a stable random value
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.12.7"

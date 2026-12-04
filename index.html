@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة المنارة للتسريبات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1220; --panel:#121c2e; --panel2:#0f1829; --line:#223047;
+    --txt:#e8eef7; --muted:#8aa0bd; --gold:#e8b14c; --gold2:#f4c874;
+    --green:#36c08a; --red:#e5664f; --blue:#4a90d9; --chip:#1b2740; --purple:#9a7bd4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;
+    background:var(--bg);color:var(--txt);font-size:15px}
+  button{font-family:inherit;cursor:pointer}
+  input,select{font-family:inherit}
+  a{color:var(--gold2)}
+  .hidden{display:none !important}
+
+  #login{min-height:100vh;display:flex;align-items:center;justify-content:center}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:32px}
+  #login .card{width:360px;text-align:center}
+  .logo{font-weight:700;font-size:22px;color:var(--gold)}
+  .logo small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:4px}
+
+  #app{display:flex;min-height:100vh}
+  nav{width:235px;background:var(--panel2);border-left:1px solid var(--line);
+    padding:20px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto}
+  nav .brand{padding:6px 10px 16px;border-bottom:1px solid var(--line);margin-bottom:8px}
+  nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:right;
+    background:transparent;border:0;color:var(--muted);padding:10px 12px;border-radius:10px;font-size:14.5px}
+  nav button:hover{background:var(--chip);color:var(--txt)}
+  nav button.on{background:var(--chip);color:var(--gold2);font-weight:600}
+  nav .sp{flex:1}
+  nav .out{color:var(--red)}
+  nav .seclabel{color:var(--muted);font-size:11px;padding:12px 12px 4px;opacity:.6}
+  main{flex:1;padding:24px 30px;max-width:1120px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 20px;font-size:13px;line-height:1.7}
+
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:16px 18px;flex:1;min-width:150px}
+  .stat .k{color:var(--muted);font-size:13px;margin-bottom:8px}
+  .stat .v{font-size:24px;font-weight:700;color:var(--gold2)}
+  .stat .v.g{color:var(--green)} .stat .v.r{color:var(--red)} .stat .v.p{color:var(--purple)}
+
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  .box h3{margin:0 0 14px;font-size:16px}
+  label{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
+  input[type=text],input[type=password],select{
+    width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+    border-radius:10px;padding:11px 13px;font-size:15px}
+  input:focus,select:focus{outline:0;border-color:var(--gold)}
+  .btn{background:var(--gold);color:#201600;border:0;border-radius:10px;
+    padding:11px 20px;font-weight:600;font-size:15px}
+  .btn:hover{background:var(--gold2)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+  .btn.ghost:hover{border-color:var(--gold)}
+  .btn.sm{padding:6px 12px;font-size:13px}
+  .btn:disabled{opacity:.5;cursor:default}
+  .inline{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .inline>div{flex:1;min-width:170px}
+
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:13px}
+  td.mono{font-family:ui-monospace,monospace;direction:ltr;text-align:left;font-size:13px;word-break:break-all}
+  .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:12px;background:var(--chip)}
+  .pill.lock{color:var(--muted)} .pill.open{color:var(--green)}
+  .pill.src{color:var(--purple);background:rgba(154,123,212,.12)}
+  .bar{height:7px;border-radius:5px;background:var(--line);overflow:hidden;display:flex;min-width:70px}
+  .bar i{display:block;height:100%}
+  .msg{padding:11px 14px;border-radius:10px;margin:12px 0;font-size:14px}
+  .msg.err{background:rgba(229,102,79,.12);color:#f3a593;border:1px solid rgba(229,102,79,.3)}
+  .msg.ok{background:rgba(54,192,138,.12);color:#8fe3c2;border:1px solid rgba(54,192,138,.3)}
+  .msg.note{background:rgba(74,144,217,.1);color:#9cc4ea;border:1px solid rgba(74,144,217,.25);font-size:13px}
+  .empty{color:var(--muted);text-align:center;padding:28px}
+  .spin{color:var(--muted);text-align:center;padding:28px}
+  .seg{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .seg button{background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+    padding:8px 14px;border-radius:9px;font-size:13.5px}
+  .seg button.on{border-color:var(--gold);color:var(--gold2)}
+  .pager{display:flex;gap:10px;align-items:center;justify-content:flex-start;margin-top:14px;color:var(--muted);font-size:13px}
+  .hint{color:var(--muted);font-size:12px;margin-top:8px;line-height:1.7}
+  .dwpost{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--panel2)}
+  .dwpost .t{font-weight:600;margin-bottom:4px}
+  .dwpost .m{color:var(--muted);font-size:12px;margin-bottom:8px;direction:ltr;text-align:left}
+  .dwpost .c{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:left;
+    color:#aeb9c9;white-space:pre-wrap;word-break:break-all;background:var(--bg);padding:8px;border-radius:8px}
+
+  .overlay{position:fixed;inset:0;background:rgba(3,8,16,.7);display:flex;
+    align-items:center;justify-content:center;z-index:50}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:26px;width:430px;max-width:92vw}
+  .modal h3{margin:0 0 10px}
+  .modal .cost{font-size:15px;line-height:1.9;background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0}
+  .modal .cost b{color:var(--gold2)}
+  .modal .acts{display:flex;gap:10px;justify-content:flex-start;margin-top:8px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:700px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+  <div class="card">
+    <div class="logo">🏮 لوحة المنارة للتسريبات<small>Al-Manara Leak Console</small></div>
+    <div style="margin:22px 0">
+      <input type="password" id="pw" placeholder="الباسورد" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <button class="btn" style="width:100%" onclick="doLogin()">دخول</button>
+    <div id="loginErr" class="msg err hidden" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <nav>
+    <div class="brand"><div class="logo" style="font-size:17px">🏮 المنارة<small>لوحة التسريبات</small></div></div>
+    <button data-tab="dash" class="on" onclick="go('dash')">📊 اللوحة</button>
+    <button data-tab="enrich" onclick="go('enrich')">🔎 بحث شامل</button>
+    <div class="seclabel">بحث</div>
+    <button data-tab="email" onclick="go('email')">✉️ إيميل / رقم</button>
+    <button data-tab="domain" onclick="go('domain')">🌐 دومين</button>
+    <button data-tab="combolist" onclick="go('combolist')">🧩 كومبوليست</button>
+    <button data-tab="darkweb" onclick="go('darkweb')">🕸️ دارك ويب</button>
+    <button data-tab="advanced" onclick="go('advanced')">⚙️ بحث متقدم</button>
+    <button data-tab="raw" onclick="go('raw')">🧱 بحث خام</button>
+    <button data-tab="pwcheck" onclick="go('pwcheck')">🔑 فحص باسورد</button>
+    <div class="seclabel">متابعة</div>
+    <button data-tab="monitors" onclick="go('monitors')">🔔 المراقبة</button>
+    <button data-tab="channels" onclick="go('channels')">📡 قنوات التنبيه</button>
+    <button data-tab="runs" onclick="go('runs')">📜 تاريخ المراقبة</button>
+    <button data-tab="unlocked" onclick="go('unlocked')">🔓 السجلات المفتوحة</button>
+    <button data-tab="exports" onclick="go('exports')">📦 التصدير</button>
+    <div class="seclabel">الفريق والحساب</div>
+    <button data-tab="team" onclick="go('team')">👥 الفريق</button>
+    <button data-tab="stats" onclick="go('stats')">📈 إحصائيات</button>
+    <div class="sp"></div>
+    <button class="out" onclick="doLogout()">⇠ خروج</button>
+  </nav>
+  <main>
+    <div id="globalMsg"></div>
+
+    <section data-pane="dash">
+      <h1>اللوحة العامة</h1><p class="sub">ملخص الحساب والرصيد والاستخدام</p>
+      <div class="row" id="statRow"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- ENRICH -->
+    <section data-pane="enrich" class="hidden">
+      <h1>بحث شامل عن إيميل / رقم</h1>
+      <p class="sub">قيمة واحدة → صورة كاملة من كل المصادر (سجلات السرقة + الكومبوليست + الدارك ويب) في كارت واحد، من غير صرف نقط.<br>
+      استخدمه للحسابات والدومينات اللي ليك صلاحية تفحصها.</p>
+      <div class="box">
+        <div class="inline">
+          <div><label>القيمة (إيميل أو رقم أو يوزرنيم)</label>
+            <input type="text" id="enInput" placeholder="name@mail.com أو 9665xxxxxxx" dir="ltr" onkeydown="if(event.key==='Enter')runEnrich()"></div>
+          <button class="btn" onclick="runEnrich()">افحص</button>
+        </div>
+      </div>
+      <div id="enResult"></div>
+    </section>
+
+    <!-- EMAIL -->
+    <section data-pane="email" class="hidden">
+      <h1>فحص إيميل / يوزرنيم / رقم</h1>
+      <p class="sub">البحث في سجلات السرقة. التليفون بيتبحث كاسم دخول.</p>
+      <div class="box">
+        <div class="seg" id="emailKind">
+          <button class="on" data-k="">الكل</button>
+          <button data-k="email">إيميل بس</button>
+          <button data-k="username">يوزرنيم/رقم بس</button>
+        </div>
+        <div class="inline">
+          <div><label>القيمة</label><input type="text" id="emInput" placeholder="name@mail.com أو username أو رقم" dir="ltr" onkeydown="if(event.key==='Enter')scanEmail(1)"></div>
+          <button class="btn" onclick="scanEmail(1)">بحث</button>
+        </div>
+      </div>
+      <div id="emResult"></div>
+    </section>
+
+    <!-- DOMAIN -->
+    <section data-pane="domain" class="hidden">
+      <h1>فحص دومين</h1><p class="sub">اكتب دومين الشركة أو أي دومين ليك صلاحية تفحصه</p>
+      <div class="box">
+        <div class="inline">
+          <div><label>الدومين</label><input type="text" id="domInput" placeholder="example.com" dir="ltr" onkeydown="if(event.key==='Enter')scanDomain(1)"></div>
+          <button class="btn" onclick="scanDomain(1)">فحص</button>
+        </div>
+        <div class="seg" id="domView" style="margin-top:14px">
+          <button class="on" data-v="employees">موظفين</button>
+          <button data-v="customers">عملاء</button>
+          <button data-v="third_parties">طرف ثالث</button>
+          <button data-v="combolist">كومبوليست</button>
+          <button data-v="urls">روابط</button>
+          <button data-v="subdomains">سبدومينات</button>
+        </div>
+      </div>
+      <div id="domResult"></div>
+    </section>
+
+    <!-- COMBOLIST -->
+    <section data-pane="combolist" class="hidden">
+      <h1>بحث الكومبوليست</h1>
+      <p class="sub">فهرس منفصل عن سجلات السرقة. النتائج من غير روابط — بس هوية + باسورد + قوة.</p>
+      <div class="box">
+        <div class="seg" id="comboMode">
+          <button class="on" data-m="auto">تلقائي</button>
+          <button data-m="email">إيميل</button>
+          <button data-m="username">يوزرنيم/رقم</button>
+          <button data-m="domain">دومين</button>
+        </div>
+        <div class="inline">
+          <div><label>القيمة</label><input type="text" id="coInput" placeholder="إيميل / يوزرنيم / دومين" dir="ltr" onkeydown="if(event.key==='Enter')scanCombo(1)"></div>
+          <button class="btn" onclick="scanCombo(1)">بحث</button>
+        </div>
+      </div>
+      <div id="coResult"></div>
+    </section>
+
+    <!-- DARKWEB -->
+    <section data-pane="darkweb" class="hidden">
+      <h1>بحث الدارك ويب</h1>
+      <p class="sub">منشورات منتديات وأسواق الدارك ويب. بيتعرض عنوان ومصدر وتاريخ ومقتطف قصير — النص الكامل بيتقص عشان المنشورات فيها دمبات حسابات لناس تانية.</p>
+      <div class="box">
+        <div class="inline">
+          <div><label>كلمة / دومين / إيميل</label><input type="text" id="dwInput" placeholder="almanara.info" dir="ltr" onkeydown="if(event.key==='Enter')scanDark(1)"></div>
+          <button class="btn" onclick="scanDark(1)">بحث</button>
+        </div>
+      </div>
+      <div id="dwResult"></div>
+    </section>
+
+    <!-- ADVANCED -->
+    <section data-pane="advanced" class="hidden">
+      <h1>بحث متقدم</h1>
+      <p class="sub">دمج شروط على اسم الدخول والباسورد والرابط والدومين. سيب الخانة فاضية لو مش عايزها (٣ حروف فأكثر).</p>
+      <div class="box">
+        <div class="grid2">
+          <div><label>اسم الدخول</label><input type="text" id="adv_username" dir="ltr"></div>
+          <div><label>الباسورد</label><input type="text" id="adv_password" dir="ltr"></div>
+          <div><label>الرابط يحتوي</label><input type="text" id="adv_url" dir="ltr"></div>
+          <div><label>دومين الرابط</label><input type="text" id="adv_url_domain" placeholder="example.com" dir="ltr"></div>
+        </div>
+        <div style="margin-top:14px"><button class="btn" onclick="scanAdvanced(1)">بحث</button></div>
+      </div>
+      <div id="advResult"></div>
+    </section>
+
+    <!-- MONITORS -->
+    <section data-pane="monitors" class="hidden">
+      <h1>المراقبة والتنبيهات</h1>
+      <p class="sub">راقب إيميلات ودومينات، واتبلّغ على قناة التنبيه لما يظهر تسريب جديد</p>
+      <div class="box">
+        <h3>إضافة مراقبة جديدة</h3>
+        <div class="inline">
+          <div style="flex:0;min-width:130px"><label>النوع</label>
+            <select id="monType" onchange="monTypeChange()">
+              <option value="domain">دومين</option><option value="email">إيميل</option>
+              <option value="advanced">بحث متقدم</option><option value="dark_web">دارك ويب</option>
+            </select></div>
+          <div id="monValWrap"><label>القيمة</label><input type="text" id="monValue" placeholder="example.com" dir="ltr"></div>
+          <div id="monFiltWrap" class="hidden"><label>فلتر (دومين الرابط أو كلمة)</label><input type="text" id="monFilter" dir="ltr" placeholder="example.com"></div>
+          <div style="flex:0;min-width:150px"><label>قناة التنبيه</label><select id="monMethod"></select></div>
+          <button class="btn" onclick="addMonitor()">إضافة</button>
+        </div>
+        <label style="margin-top:12px;display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" id="monAuto" style="width:auto" onchange="$('#monBudget').parentElement.classList.toggle('hidden',!this.checked)"> فتح تلقائي للنتائج الجديدة (بيصرف نقط)</label>
+        <div class="hidden" style="margin-top:8px;max-width:260px"><label>سقف النقط اليومي للفتح التلقائي</label><input type="text" id="monBudget" value="100" dir="ltr"></div>
+        <div class="hint">القنوات بتتدار من تبويب «قنوات التنبيه». الفتح التلقائي بيصرف من رصيدك المشترك.</div>
+      </div>
+      <div id="monList"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- RUNS -->
+    <section data-pane="runs" class="hidden">
+      <h1>تاريخ المراقبة</h1>
+      <p class="sub">كل مرة طلعت فيها المراقبة نتيجة جديدة — تقدر تفتح أي واحدة وتشوف السجلات</p>
+      <div id="runsList"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- UNLOCKED -->
+    <section data-pane="unlocked" class="hidden">
+      <h1>السجلات المفتوحة</h1>
+      <p class="sub">السجلات اللي صرفت عليها نقط، وحالة معالجة كل واحد</p>
+      <div class="box" style="padding:14px 20px">
+        <div class="inline" style="align-items:center">
+          <div style="flex:0;min-width:160px"><label>الحالة</label>
+            <select id="unStatus" onchange="loadUnlocked(1)">
+              <option value="">الكل</option><option value="new">جديد</option>
+              <option value="in_progress">بشتغل عليه</option><option value="fixed">اتعالج</option>
+              <option value="accepted_risk">مقبول المخاطرة</option>
+            </select></div>
+          <div style="flex:0;min-width:160px"><label>القائمة</label>
+            <select id="unListFilter" onchange="loadUnlocked(1)"><option value="">كل القوائم</option></select></div>
+          <div><label>بحث داخل المفتوحة</label><input type="text" id="unSearch" placeholder="رابط أو يوزر" dir="ltr" onkeydown="if(event.key==='Enter')loadUnlocked(1)"></div>
+          <button class="btn ghost" onclick="newList()">+ قائمة</button>
+        </div>
+      </div>
+      <div id="unList"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- EXPORTS -->
+    <section data-pane="exports" class="hidden">
+      <h1>التصدير</h1>
+      <p class="sub">مهام التصدير اللي طلبتها. الملف الجاهز بتنزّله من حساب LeakRadar نفسه (مش من اللوحة).</p>
+      <div id="exList"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- RAW -->
+    <section data-pane="raw" class="hidden">
+      <h1>بحث خام (raw)</h1>
+      <p class="sub">بحث نصّي داخل بلوكات السرقة الخام. المحتوى بيتقص ويتخفى فيه الباسوردات.
+        زرار «احسب التكلفة» بيقولك كام بلوك مطابق (كل بلوك = نقطة لو فتحته).</p>
+      <div class="box">
+        <div class="grid2">
+          <div><label>كلمة البحث (٤ حروف فأكثر)</label><input type="text" id="raw_q" dir="ltr"></div>
+          <div><label>اسم ملف يحتوي</label><input type="text" id="raw_file" dir="ltr" placeholder="Passwords.txt"></div>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px">
+          <button class="btn" onclick="scanRaw()">بحث</button>
+          <button class="btn ghost" onclick="rawCount()">احسب التكلفة</button>
+        </div>
+      </div>
+      <div id="rawResult"></div>
+    </section>
+
+    <!-- PASSWORD CHECK -->
+    <section data-pane="pwcheck" class="hidden">
+      <h1>فحص باسورد</h1>
+      <p class="sub">تكتب باسورد ويقولك ظهر في التسريبات ولا لأ — من غير ما يتبعت للخدمة.
+        اللوحة بتعمل له هاش على السيرفر وتبعت أول ٥ حروف من الهاش بس (نفس أسلوب Have I Been Pwned).</p>
+      <div class="box">
+        <div class="inline">
+          <div><label>الباسورد</label><input type="password" id="pwInput" dir="ltr" onkeydown="if(event.key==='Enter')checkPw()"></div>
+          <button class="btn" onclick="checkPw()">افحص</button>
+        </div>
+        <div class="hint">الباسورد نفسه مش بيخرج من السيرفر، وما بيتخزّنش.</div>
+      </div>
+      <div id="pwResult"></div>
+    </section>
+
+    <!-- CHANNELS -->
+    <section data-pane="channels" class="hidden">
+      <h1>قنوات التنبيه</h1>
+      <p class="sub">القنوات اللي المراقبة بتبعتلها. ضيف تيليجرام أو إيميل أو ويبهوك، اختبرها، وقفها أو امسحها.</p>
+      <div class="box">
+        <h3>إضافة قناة</h3>
+        <div class="inline">
+          <div style="flex:0;min-width:140px"><label>النوع</label>
+            <select id="chType" onchange="chTypeChange()">
+              <option value="telegram">تيليجرام</option><option value="email">إيميل</option>
+              <option value="slack">سلاك</option><option value="discord">ديسكورد</option><option value="webhook">ويبهوك</option>
+            </select></div>
+          <div><label>الاسم (اختياري)</label><input type="text" id="chName" placeholder="تنبيهات أحمد"></div>
+          <div><label id="chValLabel">توكن البوت</label><input type="text" id="chValue" dir="ltr"></div>
+          <div id="chSecWrap"><label>chat_id</label><input type="text" id="chSecond" dir="ltr"></div>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px">
+          <button class="btn ghost" onclick="testChannel()">اختبار</button>
+          <button class="btn" onclick="createChannel()">حفظ القناة</button>
+        </div>
+        <div class="hint">التوكن بيتبعت للسيرفر بس، وما بيرجعش للمتصفح تاني بعد الحفظ.</div>
+      </div>
+      <div id="chList"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- TEAM -->
+    <section data-pane="team" class="hidden">
+      <h1>الفريق</h1>
+      <p class="sub">الاشتراك بيسمح بـ 5 أعضاء. الرصيد والسجلات مشتركة بين الكل — مفيش سقف نقط لكل عضو، بس تقدر تتابع مين عمل إيه بالتفصيل.</p>
+      <div id="teamOverview"><div class="spin">...بحمّل</div></div>
+      <div class="box">
+        <h3>دعوة عضو</h3>
+        <div class="inline">
+          <div><label>إيميل العضو</label><input type="text" id="invEmail" dir="ltr" placeholder="name@mail.com"></div>
+          <div><label>الاسم (اختياري)</label><input type="text" id="invName"></div>
+          <div style="flex:0;min-width:130px"><label>الدور</label>
+            <select id="invRole"><option value="member">عضو</option><option value="admin">أدمن</option></select></div>
+          <button class="btn" onclick="inviteMember()">إرسال دعوة</button>
+        </div>
+      </div>
+      <div class="seg" id="teamTab">
+        <button class="on" data-t="activity">النشاط (مين صرف إيه)</button>
+        <button data-t="tasks">المهام</button>
+        <button data-t="downloads">الملفات المحمّلة</button>
+      </div>
+      <div id="teamData"><div class="spin">...بحمّل</div></div>
+    </section>
+
+    <!-- STATS -->
+    <section data-pane="stats" class="hidden">
+      <h1>إحصائيات</h1>
+      <p class="sub">أرقام الخدمة العامة وحدود المراقبة في حسابك</p>
+      <div id="statsBox"><div class="spin">...بحمّل</div></div>
+    </section>
+  </main>
+</div>
+
+<div id="modalHost"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild;};
+async function api(path, opts={}){
+  const r = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw Object.assign(new Error(data.detail||'خطأ'), {status:r.status, data});
+  return data;
+}
+function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function fmt(n){return (typeof n==='number')?n.toLocaleString('en-US'):(n==null?'—':n);}
+function dshort(s){ if(!s) return '—'; return String(s).slice(0,10); }
+function toast(msg, ok=false){
+  const m = $('#globalMsg'); m.innerHTML = `<div class="msg ${ok?'ok':'err'}">${esc(msg)}</div>`;
+  setTimeout(()=>{ if(m.firstChild) m.innerHTML=''; }, 6000);
+}
+function strengthBar(s){
+  s=s||0; const pct=Math.min(s*10,100);
+  const c = s<4?'var(--red)':s<7?'var(--gold)':'var(--green)';
+  return `<div class="bar"><i style="width:${pct}%;background:${c}"></i></div>`;
+}
+function pager(id, page, total, size){
+  const pages = Math.max(Math.ceil((total||0)/size),1);
+  if(pages<=1) return '';
+  return `<div class="pager">
+    <button class="btn ghost sm" ${page<=1?'disabled':''} onclick="${id}(${page-1})">السابق</button>
+    <span>صفحة ${page} من ${fmt(pages)}</span>
+    <button class="btn ghost sm" ${page>=pages?'disabled':''} onclick="${id}(${page+1})">التالي</button>
+  </div>`;
+}
+
+/* ---------- auth ---------- */
+async function doLogin(){
+  $('#loginErr').classList.add('hidden');
+  try{
+    await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});
+    showApp();
+  }catch(e){ $('#loginErr').textContent=e.message; $('#loginErr').classList.remove('hidden'); }
+}
+async function doLogout(){ await api('/api/logout',{method:'POST'}); location.reload(); }
+function showApp(){ $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); go('dash'); }
+
+/* ---------- nav ---------- */
+function go(tab){
+  document.querySelectorAll('nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  document.querySelectorAll('section[data-pane]').forEach(s=>s.classList.toggle('hidden',s.dataset.pane!==tab));
+  if(tab==='dash') loadDash();
+  if(tab==='monitors') loadMonitors();
+  if(tab==='channels') loadChannels();
+  if(tab==='team') loadTeam();
+  if(tab==='stats') loadStats();
+  if(tab==='unlocked') loadUnlocked(1);
+  if(tab==='runs') loadRuns(1);
+  if(tab==='exports') loadExports(1);
+}
+
+/* ---------- dash ---------- */
+async function loadDash(){
+  const row=$('#statRow'); row.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const u = await api('/api/account');
+    const rd=u.requests_daily||{}, mon=u.monitoring||{};
+    const end = u.subscription_end_date ? dshort(u.subscription_end_date) : '—';
+    row.innerHTML='';
+    row.append(
+      stat('النقط المتاحة', fmt(u.points), 'g'),
+      stat('الطلبات اليوم', `${fmt(rd.used||0)} / ${fmt(rd.limit||0)}`),
+      stat('المراقبات', `${mon.used||0} / ${mon.limit||0}`),
+      stat('الباقة', u.plan_name||'—'),
+      stat('نهاية الاشتراك', end),
+    );
+  }catch(e){ row.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function stat(k,v,cls){return el(`<div class="stat"><div class="k">${esc(k)}</div><div class="v ${cls||''}">${esc(v)}</div></div>`);}
+
+/* ---------- shared row renderers ---------- */
+function leakRow(it){
+  const user = it.username || it.username_masked || '—';
+  const pass = it.unlocked ? (it.password||'—') : '••••••';
+  const st = it.unlocked ? '<span class="pill open">مفتوح</span>' : '<span class="pill lock">مقفول</span>';
+  return `<tr><td class="mono">${esc(it.url||'—')}</td><td class="mono">${esc(user)}</td>
+    <td class="mono">${esc(pass)}</td><td>${strengthBar(it.password_strength)}</td><td>${st}</td></tr>`;
+}
+function leakTable(title, data, unlockBtn){
+  const items=data.items||[];
+  if(!items.length) return `<div class="box"><div class="empty">مفيش نتايج</div></div>`;
+  return `<div class="box"><h3>${esc(title)} — إجمالي ${fmt(data.total||0)}، مفتوح ${fmt(data.total_unlocked||0)}</h3>
+    <table><thead><tr><th>الرابط</th><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th></th></tr></thead>
+    <tbody>${items.map(leakRow).join('')}</tbody></table>
+    ${unlockBtn||''}</div>`;
+}
+function comboRow(it){
+  const user = it.username || it.identifier || it.username_masked || it.identifier_masked || '—';
+  const pass = it.unlocked ? (it.password||'—') : '••••••';
+  const st = it.unlocked ? '<span class="pill open">مفتوح</span>' : '<span class="pill lock">مقفول</span>';
+  return `<tr><td class="mono">${esc(user)}</td><td class="mono">${esc(pass)}</td>
+    <td>${strengthBar(it.password_strength)}</td><td class="mono">${esc(it.email_domain||'—')}</td>
+    <td class="mono">${dshort(it.added_at)}</td><td>${st}</td></tr>`;
+}
+
+/* ---------- email ---------- */
+let emailKind='', lastEmail=null;
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#emailKind button'); if(!b)return;
+  emailKind=b.dataset.k; document.querySelectorAll('#emailKind button').forEach(x=>x.classList.toggle('on',x===b));
+});
+function kindToIsEmail(k){ return k==='email'?true : k==='username'?false : null; }
+async function scanEmail(page){
+  const v=$('#emInput').value.trim(); if(!v)return;
+  const box=$('#emResult'); box.innerHTML='<div class="spin">...ببحث</div>';
+  try{
+    const ie=kindToIsEmail(emailKind);
+    lastEmail={value:v,is_email:ie,page};
+    const res=await api('/api/email',{method:'POST',body:JSON.stringify({value:v,is_email:ie,page})});
+    if(!(res.items||[]).length){ box.innerHTML='<div class="box"><div class="empty">مفيش تسريبات للقيمة دي 👍</div></div>'; return; }
+    const btn=`<div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn ghost sm" onclick="previewUnlock('email',lastEmail)">🔓 فتح النتائج المقفولة</button>
+      <button class="btn ghost sm" onclick="askExport('email',lastEmail)">📦 تصدير</button></div>`;
+    box.innerHTML=leakTable('النتائج', res, btn)+pager('scanEmail',page,res.total,20);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- domain ---------- */
+let domView='employees', lastDomain=null;
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#domView button'); if(!b)return;
+  domView=b.dataset.v; document.querySelectorAll('#domView button').forEach(x=>x.classList.toggle('on',x===b));
+  if($('#domInput').value.trim()) scanDomain(1);
+});
+async function scanDomain(page){
+  const d=$('#domInput').value.trim(); if(!d) return;
+  const box=$('#domResult'); box.innerHTML='<div class="spin">...بفحص</div>';
+  try{
+    lastDomain={domain:d,view:domView,page};
+    const res=await api(`/api/domain/${encodeURIComponent(d)}?view=${domView}&page=${page}`);
+    const rep=res.report||{};
+    const tools=`<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+      <button class="btn ghost sm" onclick="downloadPdf()">📄 تقرير PDF</button>
+      ${['urls','subdomains'].includes(domView)?`<button class="btn ghost sm" onclick="askDomainExport()">📦 تصدير ${domView==='urls'?'الروابط':'السبدومينات'}</button>`:''}
+    </div>`;
+    const cards=`<div class="row" style="margin-bottom:16px">
+      ${statHtml('موظفين',rep.employees_compromised)}
+      ${statHtml('عملاء',rep.customers_compromised)}
+      ${statHtml('طرف ثالث',rep.third_parties_compromised)}</div>`;
+    let body='';
+    if(['employees','customers','third_parties'].includes(domView)){
+      const btn=`<div style="margin-top:14px;display:flex;gap:8px">
+        <button class="btn ghost sm" onclick="previewUnlock('domain',lastDomain)">🔓 فتح سجلات هذه الفئة</button></div>`;
+      body=leakTable('سجلات ('+domView+')',res.leaks||{},btn)+pager('scanDomain',page,(res.leaks||{}).total,20);
+    }else if(domView==='combolist'){
+      body=comboTable('كومبوليست الدومين',res.leaks||{})+pager('scanDomain',page,(res.leaks||{}).total,20);
+    }else{
+      body=listTable(domView==='urls'?'روابط مكشوفة':'سبدومينات',res.list||{})+pager('scanDomain',page,(res.list||{}).total,20);
+    }
+    box.innerHTML=tools+cards+body;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function statHtml(k,v){return `<div class="stat"><div class="k">${esc(k)} مكشوفين</div><div class="v">${fmt(v??0)}</div></div>`;}
+function listTable(title,data){
+  const items=data.items||[];
+  if(!items.length) return `<div class="box"><div class="empty">مفيش نتايج</div></div>`;
+  return `<div class="box"><h3>${esc(title)} — ${fmt(data.total||0)}</h3>
+    <table><thead><tr><th>القيمة</th><th>عدد المرات</th></tr></thead>
+    <tbody>${items.map(it=>`<tr><td class="mono">${esc(it.url||it.subdomain||it.value||it.name||'—')}</td><td>${fmt(it.count??it.occurrences??'—')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function comboTable(title,data){
+  const items=data.items||[];
+  if(!items.length) return `<div class="box"><div class="empty">مفيش نتايج في الكومبوليست</div></div>`;
+  return `<div class="box"><h3>${esc(title)} — إجمالي ${fmt(data.total||0)}، مفتوح ${fmt(data.total_unlocked||0)}</h3>
+    <table><thead><tr><th>الهوية</th><th>الباسورد</th><th>القوة</th><th>الدومين</th><th>التاريخ</th><th></th></tr></thead>
+    <tbody>${items.map(comboRow).join('')}</tbody></table>
+    <div style="margin-top:14px"><button class="btn ghost sm" onclick="previewComboUnlock()">🔓 فتح مقفولات هذه الصفحة</button></div></div>`;
+}
+
+/* ---------- combolist ---------- */
+let comboMode='auto', lastCombo=null;
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#comboMode button'); if(!b)return;
+  comboMode=b.dataset.m; document.querySelectorAll('#comboMode button').forEach(x=>x.classList.toggle('on',x===b));
+});
+async function scanCombo(page){
+  const v=$('#coInput').value.trim(); if(!v)return;
+  const box=$('#coResult'); box.innerHTML='<div class="spin">...ببحث</div>';
+  try{
+    lastCombo={value:v,mode:comboMode,page};
+    const res=await api('/api/combolist',{method:'POST',body:JSON.stringify(lastCombo)});
+    box.innerHTML=comboTable('نتائج الكومبوليست',res)+pager('scanCombo',page,res.total,20);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function previewComboUnlock(){
+  const src=lastCombo||lastDomain; if(!src){ toast('اعمل بحث الأول'); return; }
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal">
+    <h3>🔓 فتح مقفولات الصفحة</h3>
+    <div class="cost">بيفتح السجلات المقفولة في الصفحة الحالية بس.<br>كل سجل جديد = نقطة.</div>
+    <div class="acts"><button class="btn" id="cgo">تأكيد وفتح</button>
+    <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#cgo').onclick=async()=>{
+    $('#cgo').disabled=true; $('#cgo').textContent='...بفتح';
+    try{
+      const body = lastCombo ? {...lastCombo,confirm:true} : {value:lastDomain.domain,mode:'domain',page:lastDomain.page,confirm:true};
+      await api('/api/combolist/unlock',{method:'POST',body:JSON.stringify(body)});
+      closeModal(); toast('تم الفتح',true);
+      if(lastCombo) scanCombo(lastCombo.page); else scanDomain(lastDomain.page);
+    }catch(e){ toast(e.message); $('#cgo').disabled=false; $('#cgo').textContent='تأكيد وفتح'; }
+  };
+}
+
+/* ---------- darkweb ---------- */
+async function scanDark(page){
+  const q=$('#dwInput').value.trim(); if(!q)return;
+  const box=$('#dwResult'); box.innerHTML='<div class="spin">...ببحث</div>';
+  try{
+    const res=await api('/api/darkweb',{method:'POST',body:JSON.stringify({query:q,page})});
+    const items=res.items||[];
+    if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش منشورات</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>منشورات الدارك ويب — ${fmt(res.total||0)}</h3>
+      <div class="msg note">النص الكامل مقصوص عمدًا — المنشورات دي فيها حسابات لناس تانية مالهاش علاقة بيك.</div>
+      ${items.map(dwPost).join('')}</div>`+pager('scanDark',page,res.total,20);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function dwPost(it){
+  const meta=[it.source_name||it.source,it.author,dshort(it.published_at)].filter(Boolean).join(' · ');
+  return `<div class="dwpost">
+    <div class="t">${esc(it.title||'—')}</div>
+    <div class="m">${esc(meta)}${it.source_ref?` · <a href="${esc(it.source_ref)}" target="_blank" rel="noopener noreferrer nofollow">المصدر</a>`:''}</div>
+    ${it.content?`<div class="c">${esc(it.content)}</div>`:''}
+  </div>`;
+}
+
+/* ---------- advanced ---------- */
+let lastAdv=null, lastAdvFilters=null, lastEnrich=null;
+function advFilters(){
+  const f={};
+  for(const k of ['username','password','url','url_domain']){
+    const v=$('#adv_'+k).value.trim(); if(v.length>=3) f[k]=v;
+  }
+  return f;
+}
+async function scanAdvanced(page){
+  const f=advFilters();
+  if(!Object.keys(f).length){ toast('حدّد شرط واحد على الأقل (٣ حروف)'); return; }
+  const box=$('#advResult'); box.innerHTML='<div class="spin">...ببحث</div>';
+  try{
+    lastAdv={...f,page};
+    const res=await api('/api/advanced',{method:'POST',body:JSON.stringify(lastAdv)});
+    const data=res.result||{};
+    lastAdvFilters={filters:res.filters};   // read by the buttons; no inline JSON in onclick
+    const btn=`<div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn ghost sm" onclick="previewUnlock('advanced',lastAdvFilters)">🔓 فتح النتائج المقفولة</button>
+      <button class="btn ghost sm" onclick="askExport('advanced',lastAdvFilters)">📦 تصدير</button></div>`;
+    box.innerHTML=leakTable('النتائج',data,btn)+pager('scanAdvanced',page,data.total,20);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- enrich ---------- */
+async function runEnrich(){
+  const v=$('#enInput').value.trim(); if(!v)return;
+  const box=$('#enResult'); box.innerHTML='<div class="spin">...بجمّع من كل المصادر</div>';
+  try{
+    const r=await api('/api/enrich',{method:'POST',body:JSON.stringify({value:v})});
+    lastEnrich={value:v,is_email:r.is_email};   // read by the unlock button
+    const s=r.summary||{};
+    const cards=`<div class="row" style="margin-bottom:16px">
+      ${statHtml2('سجلات السرقة',s.stealer_total,'')}
+      ${statHtml2('الكومبوليست',s.combolist_total,'p')}
+      ${statHtml2('الدارك ويب',s.darkweb_total,'')}
+      ${statHtml2('مواقع مختلفة',s.distinct_sites,'')}
+      ${statHtml2('باسوردات ضعيفة',s.weak_passwords,'r')}</div>`;
+    const seen=s.latest_seen?`<div class="msg note">أحدث ظهور: ${esc(dshort(s.latest_seen))}</div>`:'';
+    const sites=(s.sites_sample||[]).length?`<div class="box"><h3>عيّنة مواقع ظهر فيها</h3>
+      <table><tbody>${s.sites_sample.map(u=>`<tr><td class="mono">${esc(u)}</td></tr>`).join('')}</tbody></table></div>`:'';
+    const st=r.stealer||{}, cb=r.combolist||{}, dw=r.darkweb||{};
+    let blocks='';
+    if((st.items||[]).length) blocks+=leakTable('سجلات السرقة',st,
+      `<div style="margin-top:14px"><button class="btn ghost sm" onclick="previewUnlock('email',lastEnrich)">🔓 فتح المقفول</button></div>`);
+    if((cb.items||[]).length) blocks+=comboTable('الكومبوليست',cb);
+    if((dw.items||[]).length) blocks+=`<div class="box"><h3>الدارك ويب</h3>${(dw.items||[]).map(dwPost).join('')}</div>`;
+    const errs=(r.errors||[]).length?`<div class="msg note">بعض المصادر ما ردّتش: ${r.errors.map(e=>esc(e.src)).join(', ')}</div>`:'';
+    const none = !blocks ? '<div class="box"><div class="empty">مفيش نتايج في أي مصدر 👍</div></div>' : '';
+    box.innerHTML=cards+seen+errs+sites+blocks+none;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function statHtml2(k,v,cls){return `<div class="stat"><div class="k">${esc(k)}</div><div class="v ${cls||''}">${fmt(v??0)}</div></div>`;}
+
+/* ---------- unlock flow (preview -> confirm -> spend) ---------- */
+async function previewUnlock(kind, extra){
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal"><div class="spin">...بحسب التكلفة</div></div></div>`;
+  try{
+    const p=await api('/api/unlock/preview',{method:'POST',body:JSON.stringify({kind,...extra})});
+    const locked=p.locked||0;
+    host.innerHTML=`<div class="overlay"><div class="modal">
+      <h3>🔓 فتح سجلات</h3>
+      <div class="cost">إجمالي مطابق: <b>${fmt(p.total)}</b><br>مفتوح بالفعل: <b>${fmt(p.already_unlocked)}</b><br>مقفول (محتاج نقط): <b>${fmt(locked)}</b></div>
+      <label>كام سجل تفتح؟ (كل سجل جديد = نقطة)</label>
+      <input type="text" id="unlockMax" value="${Math.min(locked,20)}" dir="ltr">
+      <div class="hint">هيتصرف نقطة واحدة لكل سجل مقفول جديد بتفتحه. مش هيتصرف على سجل مفتوح قبل كده.</div>
+      <div class="acts" style="margin-top:16px">
+        <button class="btn" id="unlockGo">تأكيد وفتح</button>
+        <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+    $('#unlockGo').onclick=()=>doUnlock(kind, extra);
+    if(!locked){ $('#unlockGo').disabled=true; $('#unlockMax').disabled=true; }
+  }catch(e){ host.innerHTML=''; toast(e.message); }
+}
+async function doUnlock(kind, extra){
+  const max=parseInt($('#unlockMax').value||'0',10);
+  if(!(max>0)){ toast('حدّد عدد صحيح'); return; }
+  $('#unlockGo').disabled=true; $('#unlockGo').textContent='...بفتح';
+  try{
+    await api('/api/unlock',{method:'POST',body:JSON.stringify({kind,confirm:true,max,...extra})});
+    closeModal(); toast('تم الفتح. شوف تبويب «السجلات المفتوحة»', true);
+    if(kind==='email'&&lastEmail) scanEmail(lastEmail.page);
+    else if(kind==='domain'&&lastDomain) scanDomain(lastDomain.page);
+    else if(kind==='advanced'&&lastAdv) scanAdvanced(lastAdv.page);
+  }catch(e){ toast(e.message); $('#unlockGo').disabled=false; $('#unlockGo').textContent='تأكيد وفتح'; }
+}
+function closeModal(){ $('#modalHost').innerHTML=''; }
+
+/* ---------- export ---------- */
+function askExport(kind, extra){
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal">
+    <h3>📦 طلب تصدير</h3>
+    <div class="cost">بيجهّز ملف لكل النتائج المطابقة. الملف بتنزّله بعدين من حساب LeakRadar نفسه.</div>
+    <label>الصيغة</label>
+    <select id="exFmt"><option value="csv">CSV</option><option value="txt">TXT</option><option value="json">JSON</option></select>
+    <div class="acts" style="margin-top:16px">
+      <button class="btn" id="exGo">تأكيد الطلب</button>
+      <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#exGo').onclick=async()=>{
+    $('#exGo').disabled=true; $('#exGo').textContent='...ببعت';
+    try{
+      await api('/api/export',{method:'POST',body:JSON.stringify({kind,confirm:true,format:$('#exFmt').value,...extra})});
+      closeModal(); toast('اتطلب التصدير. شوف تبويب «التصدير»',true);
+    }catch(e){ toast(e.message); $('#exGo').disabled=false; $('#exGo').textContent='تأكيد الطلب'; }
+  };
+}
+async function loadExports(page){
+  const box=$('#exList'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const res=await api(`/api/exports?page=${page||1}`);
+    const items=res.items||[];
+    if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش مهام تصدير</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>مهام التصدير</h3>
+      <table><thead><tr><th>#</th><th>الحالة</th><th>الصيغة</th><th>التاريخ</th><th>الملف</th></tr></thead>
+      <tbody>${items.map(x=>`<tr><td>${esc(x.export_id||x.id||'—')}</td>
+        <td>${esc(x.status||'—')}</td><td>${esc((x.params&&x.params.format)||x.format||'—')}</td>
+        <td class="mono">${dshort(x.timestamp||x.created_at)}</td>
+        <td>${x.filename&&String(x.status).toUpperCase()==='COMPLETED'?`<a href="${esc(x.filename)}" target="_blank" rel="noopener noreferrer">تنزيل</a>`:'—'}</td></tr>`).join('')}</tbody></table></div>`+pager('loadExports',page||1,res.total,20);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- monitors ---------- */
+async function loadMonitors(){
+  const box=$('#monList'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const res=await api('/api/monitors');
+    const methods=res.methods||[];
+    const mons=Array.isArray(res.monitors)?res.monitors:((res.monitors&&res.monitors.monitors)||[]);
+    const sel=$('#monMethod'); sel.innerHTML=methods.map(m=>`<option value="${m.id}">${esc(m.name||m.type)} (${esc(m.type)})</option>`).join('')||'<option value="">— مفيش قنوات —</option>';
+    if(!mons.length){ box.innerHTML='<div class="box"><div class="empty">مفيش مراقبات لسه</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>المراقبات (${mons.length})</h3>
+      <table><thead><tr><th>النوع</th><th>القيمة</th><th>الداتا</th><th>فتح تلقائي</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${mons.map(m=>`<tr>
+        <td>${esc(m.type)}</td><td class="mono">${esc(m.value||m.label||'—')}</td>
+        <td>${esc(m.dataset||'—')}</td>
+        <td>${m.auto_unlock?`<span class="pill src">${fmt(m.max_points||0)} نقطة/يوم</span>`:'—'}</td>
+        <td>${m.is_active?'<span class="pill open">شغّال</span>':'<span class="pill lock">موقوف</span>'}</td>
+        <td style="white-space:nowrap">
+          <button class="btn ghost sm" onclick="toggleMon(${m.id},${!m.is_active})">${m.is_active?'إيقاف':'تشغيل'}</button>
+          <button class="btn ghost sm" onclick="delMonitor(${m.id})">مسح</button></td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function monTypeChange(){
+  const t=$('#monType').value, isVal=['email','domain'].includes(t);
+  $('#monValWrap').classList.toggle('hidden',!isVal);
+  $('#monFiltWrap').classList.toggle('hidden',isVal);
+}
+async function addMonitor(){
+  const type=$('#monType').value, method_id=$('#monMethod').value;
+  const auto=$('#monAuto').checked, budget=parseInt($('#monBudget').value||'0',10);
+  const body={type,method_id,auto_unlock:auto};
+  if(auto) body.max_points=budget>0?budget:100;
+  if(['email','domain'].includes(type)){
+    const value=$('#monValue').value.trim(); if(!value){ toast('اكتب القيمة'); return; }
+    body.value=value;
+  }else{
+    const f=$('#monFilter').value.trim(); if(f.length<3){ toast('اكتب فلتر (٣ حروف)'); return; }
+    body.filters = type==='dark_web' ? {query:f} : {url_domain:[f]};
+  }
+  const send=async(confirm)=>{ await api('/api/monitors/create',{method:'POST',body:JSON.stringify({...body,confirm})}); };
+  try{
+    if(auto){
+      confirmSpend('مراقبة بفتح تلقائي',`هتفتح النتائج الجديدة تلقائيًا وتصرف لحد ${fmt(body.max_points)} نقطة في اليوم من رصيدك المشترك.`,
+        async()=>{ await send(true); toast('اتضافت المراقبة',true); loadMonitors(); });
+    }else{ await send(false); toast('اتضافت المراقبة',true); loadMonitors(); }
+  }catch(e){ toast(e.message); }
+}
+async function toggleMon(id,active){
+  try{ await api(`/api/monitors/${id}/toggle`,{method:'POST',body:JSON.stringify({active})}); loadMonitors(); }
+  catch(e){ toast(e.message); }
+}
+function delMonitor(id){
+  confirmAct('مسح المراقبة','متأكد تمسح المراقبة دي؟',async()=>{
+    await api(`/api/monitors/${id}/delete`,{method:'POST',body:JSON.stringify({confirm:true})});
+    toast('اتمسحت',true); loadMonitors();
+  });
+}
+
+/* ---------- runs ---------- */
+async function loadRuns(page){
+  const box=$('#runsList'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const res=await api(`/api/runs?page=${page||1}`);
+    const items=res.items||[];
+    if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش نتائج مراقبة لسه</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>نتائج المراقبة</h3>
+      <table><thead><tr><th>#</th><th>الأصل</th><th>الداتا</th><th>عدد</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
+      <tbody>${items.map(r=>`<tr>
+        <td>${esc(r.id)}</td><td class="mono">${esc(r.notification_label||'—')}</td>
+        <td>${esc(r.dataset||'—')}</td><td>${fmt(r.total??r.count??'—')}</td>
+        <td>${esc(r.status||'—')}</td><td class="mono">${dshort(r.sent_at||r.timestamp)}</td>
+        <td><button class="btn ghost sm" onclick="openRun(${r.id})">افتح</button></td>
+      </tr>`).join('')}</tbody></table></div>`+pager('loadRuns',page||1,res.total,20);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function openRun(id){
+  const box=$('#runsList'); box.innerHTML='<div class="spin">...بفتح النتيجة</div>';
+  try{
+    const res=await api(`/api/runs/${id}/items`);
+    const back=`<div style="margin-bottom:12px"><button class="btn ghost sm" onclick="loadRuns(1)">⇠ رجوع للقائمة</button></div>`;
+    const t=(res.item_type||'').toLowerCase();
+    let body;
+    if(t==='dark_web') body=`<div class="box"><h3>منشورات (${fmt(res.total||0)})</h3>${(res.items||[]).map(dwPost).join('')||'<div class="empty">فاضي</div>'}</div>`;
+    else body=leakTable(`نتائج المراقبة #${id}`,res,'');
+    box.innerHTML=back+body;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- unlocked ---------- */
+const STATUS_AR={new:'جديد',in_progress:'بشتغل عليه',fixed:'اتعالج',accepted_risk:'مقبول المخاطرة'};
+let UN_LISTS=[];
+async function ensureLists(){
+  try{ const r=await api('/api/lists'); UN_LISTS=Array.isArray(r)?r:(r.items||r.lists||[]); }catch(e){ UN_LISTS=[]; }
+  const sel=$('#unListFilter');
+  if(sel) sel.innerHTML=`<option value="">كل القوائم</option><option value="__none__">بدون قائمة</option>`+
+    UN_LISTS.map(l=>`<option value="${l.id}">${esc(l.name)} (${fmt(l.items_count||0)})</option>`).join('');
+}
+function listOptions(sel){
+  return `<option value="none">— بدون —</option>`+UN_LISTS.map(l=>`<option value="${l.id}" ${String(sel)===String(l.id)?'selected':''}>${esc(l.name)}</option>`).join('');
+}
+async function loadUnlocked(page){
+  const box=$('#unList'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  await ensureLists();
+  const st=$('#unStatus').value, q=$('#unSearch').value.trim();
+  const lf=$('#unListFilter')?$('#unListFilter').value:'';
+  try{
+    let url=`/api/unlocked?page=${page||1}`;
+    if(st) url+=`&status=${st}`; if(q) url+=`&search=${encodeURIComponent(q)}`;
+    if(lf==='__none__') url+='&list_none=1'; else if(lf) url+=`&list_id=${lf}`;
+    const res=await api(url);
+    const items=res.items||[];
+    if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش سجلات مفتوحة</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>السجلات المفتوحة — ${fmt(res.total_unlocked||res.total||items.length)}</h3>
+      <table><thead><tr><th>الرابط</th><th>اسم الدخول</th><th>الباسورد</th><th>الحالة</th><th>القائمة</th><th>تعليق</th></tr></thead>
+      <tbody>${items.map(it=>`<tr>
+        <td class="mono">${esc(it.url||'—')}</td><td class="mono">${esc(it.username||'—')}</td>
+        <td class="mono">${esc(it.password||'—')}</td>
+        <td><select class="stsel" data-id="${esc(it.id)}" onchange="setStatus(this.dataset.id,this.value)">
+          ${Object.keys(STATUS_AR).map(k=>`<option value="${k}" ${it.status===k?'selected':''}>${STATUS_AR[k]}</option>`).join('')}
+        </select></td>
+        <td><select data-id="${esc(it.id)}" onchange="assignList(this.dataset.id,this.value)">${listOptions(it.list_id)}</select></td>
+        <td><button class="btn ghost sm" onclick="editComment('${esc(it.id)}',this)" data-c="${esc(it.comment||'')}">${it.comment?'✎':'+'}</button></td>
+      </tr>`).join('')}</tbody></table></div>`+pager('loadUnlocked',page||1,res.total,50);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function setStatus(id,status){
+  try{ await api('/api/status',{method:'POST',body:JSON.stringify({leak_id:id,status})}); toast('اتحدّثت الحالة',true); }
+  catch(e){ toast(e.message); }
+}
+async function assignList(id,val){
+  try{ await api(`/api/unlocked/${encodeURIComponent(id)}/list`,{method:'POST',body:JSON.stringify({list_id:val})}); toast('اتحدّثت القائمة',true); ensureLists(); }
+  catch(e){ toast(e.message); }
+}
+function editComment(id,btn){
+  const cur=btn.dataset.c||'';
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal"><h3>تعليق على السجل</h3>
+    <input type="text" id="cmt" value="${esc(cur)}" maxlength="500" placeholder="اكتب تعليق (فاضي = مسح)">
+    <div class="acts" style="margin-top:14px"><button class="btn" id="cmtGo">حفظ</button>
+    <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#cmtGo').onclick=async()=>{
+    try{ await api(`/api/unlocked/${encodeURIComponent(id)}/comment`,{method:'POST',body:JSON.stringify({comment:$('#cmt').value})});
+      closeModal(); toast('اتحفظ التعليق',true); loadUnlocked(1);
+    }catch(e){ toast(e.message); }
+  };
+}
+async function newList(){
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal"><h3>قائمة جديدة</h3>
+    <input type="text" id="lname" placeholder="اسم القائمة" maxlength="80">
+    <div class="acts" style="margin-top:14px"><button class="btn" id="lgo">إنشاء</button>
+    <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#lgo').onclick=async()=>{
+    const name=$('#lname').value.trim(); if(!name){ toast('اكتب اسم'); return; }
+    try{ await api('/api/lists/create',{method:'POST',body:JSON.stringify({name})}); closeModal(); toast('اتعملت القائمة',true); ensureLists(); }
+    catch(e){ toast(e.message); }
+  };
+}
+
+/* ---------- confirm helpers ---------- */
+function confirmAct(title, msg, onYes, yesLabel){
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal"><h3>${esc(title)}</h3>
+    <div class="cost">${esc(msg)}</div>
+    <div class="acts"><button class="btn" id="cfgo">${esc(yesLabel||'تأكيد')}</button>
+    <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#cfgo').onclick=async()=>{ $('#cfgo').disabled=true; $('#cfgo').textContent='...';
+    try{ await onYes(); closeModal(); }catch(e){ toast(e.message); $('#cfgo').disabled=false; $('#cfgo').textContent=yesLabel||'تأكيد'; } };
+}
+function confirmSpend(title, msg, onYes){ confirmAct('💳 '+title, msg, onYes, 'تأكيد والصرف'); }
+
+/* ---------- domain pdf / export ---------- */
+function downloadPdf(){
+  if(!lastDomain){ return; }
+  confirmAct('📄 تقرير PDF',`تحميل تقرير PDF للدومين ${lastDomain.domain}؟`,async()=>{
+    const r=await api(`/api/domain/${encodeURIComponent(lastDomain.domain)}/pdf`,{method:'POST',body:JSON.stringify({confirm:true})});
+    const a=document.createElement('a'); a.href=r.data_url; a.download=r.filename||'report.pdf'; a.click();
+    toast('اتحمّل التقرير',true);
+  },'تحميل');
+}
+function askDomainExport(){
+  if(!lastDomain) return;
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal"><h3>📦 تصدير ${lastDomain.view==='subdomains'?'السبدومينات':'الروابط'}</h3>
+    <div class="cost">بيجهّز ملف، بتنزّله من حساب LeakRadar.</div>
+    <label>الصيغة</label><select id="exFmt"><option value="csv">CSV</option><option value="txt">TXT</option><option value="json">JSON</option></select>
+    <div class="acts" style="margin-top:14px"><button class="btn" id="exGo">تأكيد</button>
+    <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#exGo').onclick=async()=>{
+    try{ await api(`/api/domain/${encodeURIComponent(lastDomain.domain)}/urls/export`,{method:'POST',
+      body:JSON.stringify({confirm:true,view:lastDomain.view,format:$('#exFmt').value})});
+      closeModal(); toast('اتطلب التصدير، شوفه في تبويب التصدير',true);
+    }catch(e){ toast(e.message); }
+  };
+}
+
+/* ---------- raw ---------- */
+let rawCursor=null;
+function rawBody(){
+  const b={}; const q=$('#raw_q').value.trim(); const f=$('#raw_file').value.trim();
+  if(q.replace(/"/g,'').length>=4) b.q=q; if(f.length>=4) b.file_name=f;
+  return b;
+}
+async function scanRaw(){
+  const b=rawBody();
+  if(!b.q && !b.file_name){ toast('اكتب كلمة (٤ حروف) أو اسم ملف'); return; }
+  const box=$('#rawResult'); box.innerHTML='<div class="spin">...ببحث</div>';
+  try{
+    const res=await api('/api/raw/search',{method:'POST',body:JSON.stringify(b)});
+    const items=res.items||res.results||[];
+    if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش بلوكات</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>بلوكات خام</h3>
+      <div class="msg note">المحتوى مقصوص والباسوردات مخفية.</div>
+      ${items.map(it=>`<div class="dwpost">
+        <div class="m">${esc(it.entry_name||it.file_name||it.path||'—')}${it.category?' · '+esc(it.category):''}${it.unlocked?' · <span class="pill open">مفتوح</span>':' · <span class="pill lock">مقفول</span>'}</div>
+        ${it.content?`<div class="c">${esc(it.content)}</div>`:''}</div>`).join('')}</div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function rawCount(){
+  const b=rawBody();
+  if(!b.q && !b.file_name){ toast('اكتب كلمة أو اسم ملف'); return; }
+  try{
+    const r=await api('/api/raw/count',{method:'POST',body:JSON.stringify(b)});
+    const n=r.total??r.count??0;
+    toast(`عدد البلوكات المطابقة: ${fmt(n)}${r.capped?'+':''} — ده أقصى عدد نقط لو فتحتهم كلهم`,true);
+  }catch(e){ toast(e.message); }
+}
+
+/* ---------- password check ---------- */
+async function checkPw(){
+  const pw=$('#pwInput').value; if(!pw){ return; }
+  const box=$('#pwResult'); box.innerHTML='<div class="spin">...بفحص</div>';
+  try{
+    const r=await api('/api/password-check',{method:'POST',body:JSON.stringify({password:pw})});
+    if(r.found){
+      const c=r.count>0?`ظهر <b>${fmt(r.count)}</b> مرة في التسريبات`:'ظهر في التسريبات';
+      box.innerHTML=`<div class="box"><div class="msg err" style="font-size:16px">⚠️ الباسورد ده مكشوف — ${c}. ماينفعش يتستخدم.</div></div>`;
+    }else{
+      box.innerHTML=`<div class="box"><div class="msg ok" style="font-size:16px">✅ الباسورد ده مش ظاهر في تسريبات LeakRadar.</div>
+      <div class="hint">معناها إنه مش في الفهرس، مش إنه قوي بالضرورة.</div></div>`;
+    }
+    $('#pwInput').value='';
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- channels ---------- */
+function chTypeChange(){
+  const t=$('#chType').value;
+  const lbl={telegram:'توكن البوت',email:'الإيميل',slack:'رابط الويبهوك',discord:'رابط الويبهوك',webhook:'رابط الويبهوك'}[t];
+  $('#chValLabel').textContent=lbl;
+  $('#chSecWrap').classList.toggle('hidden',t!=='telegram');
+}
+function channelBody(){
+  const b={type:$('#chType').value,value:$('#chValue').value.trim(),name:$('#chName').value.trim()};
+  if(b.type==='telegram') b.second_value=$('#chSecond').value.trim();
+  return b;
+}
+async function testChannel(){
+  const b=channelBody(); if(!b.value){ toast('اكتب القيمة'); return; }
+  confirmAct('اختبار القناة','هيتبعت تنبيه تجريبي للقناة دي. تأكد؟',async()=>{
+    await api('/api/channels/test',{method:'POST',body:JSON.stringify({...b,confirm:true})});
+    toast('اتبعت تنبيه تجريبي — شوف القناة',true);
+  },'ابعت تجربة');
+}
+async function createChannel(){
+  const b=channelBody(); if(!b.value){ toast('اكتب القيمة'); return; }
+  confirmAct('حفظ القناة','هتتحفظ القناة دي في حسابك. تأكد؟',async()=>{
+    await api('/api/channels/create',{method:'POST',body:JSON.stringify({...b,confirm:true})});
+    $('#chValue').value=''; $('#chSecond').value=''; toast('اتحفظت القناة',true); loadChannels();
+  },'حفظ');
+}
+async function loadChannels(){
+  chTypeChange();
+  const box=$('#chList'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const ch=await api('/api/channels');
+    if(!ch.length){ box.innerHTML='<div class="box"><div class="empty">مفيش قنوات</div></div>'; return; }
+    box.innerHTML=`<div class="box"><h3>القنوات (${ch.length})</h3>
+      <table><thead><tr><th>النوع</th><th>الاسم</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${ch.map(m=>`<tr>
+        <td>${esc(m.type)}</td><td>${esc(m.name||'—')}</td>
+        <td>${m.status==='active'?'<span class="pill open">شغّالة</span>':'<span class="pill lock">'+esc(m.status||'موقوفة')+'</span>'}${m.consecutive_failures?` <span class="pill lock">${m.consecutive_failures} فشل</span>`:''}</td>
+        <td style="white-space:nowrap">
+          <button class="btn ghost sm" onclick="toggleChannel(${m.id},${m.status!=='active'})">${m.status==='active'?'إيقاف':'تشغيل'}</button>
+          <button class="btn ghost sm" onclick="delChannel(${m.id})">مسح</button></td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function toggleChannel(id,active){
+  try{ await api(`/api/channels/${id}/toggle`,{method:'POST',body:JSON.stringify({active})}); loadChannels(); }catch(e){ toast(e.message); }
+}
+function delChannel(id){
+  confirmAct('مسح القناة','متأكد؟ المراقبات اللي بتستخدمها لازم تغيّر قناتها الأول.',async()=>{
+    await api(`/api/channels/${id}/delete`,{method:'POST',body:JSON.stringify({confirm:true})});
+    toast('اتمسحت',true); loadChannels();
+  });
+}
+
+/* ---------- team ---------- */
+let teamTab='activity';
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#teamTab button'); if(!b)return;
+  teamTab=b.dataset.t; document.querySelectorAll('#teamTab button').forEach(x=>x.classList.toggle('on',x===b));
+  loadTeamData();
+});
+function reasonAr(r){
+  r=String(r||'');
+  if(r.startsWith('unlock_bulk')) return 'فتح سجلات ('+(r.split(':')[1]||'')+')';
+  if(r.startsWith('raw_unlock_part')){ const p=r.split(':'); return 'فتح ملف خام (حاوية '+(p[1]||'?')+')'; }
+  if(r.startsWith('raw')) return 'تحميل خام';
+  return r.slice(0,60);
+}
+async function loadTeam(){
+  const box=$('#teamOverview'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const t=await api('/api/team');
+    const o=t.owner||{}, members=t.members||[], invs=t.invitations||[], q=t.quota||{};
+    const rows=[];
+    rows.push(memberRow(o,true));
+    members.forEach(m=>rows.push(memberRow(m,false)));
+    const invRows=invs.map(iv=>`<tr><td class="mono">${esc(iv.email||'—')}</td><td>دعوة معلّقة</td><td>${esc(iv.role||'member')}</td>
+      <td><button class="btn ghost sm" onclick="revokeInv(${iv.id})">سحب</button></td></tr>`).join('');
+    box.innerHTML=`<div class="row" style="margin-bottom:16px">
+        ${statHtml2('المقاعد',`${q.members||0}/${q.limit||5}`,'')}
+        ${statHtml2('معلّقة',q.pending||0,'')}
+        ${statHtml2('متاح',q.available??'—','g')}</div>
+      <div class="box"><h3>الأعضاء</h3>
+      <table><thead><tr><th>الإيميل</th><th>الدور</th><th>آخر دخول</th><th></th></tr></thead>
+      <tbody>${rows.join('')}${invRows}</tbody></table></div>`;
+    loadTeamData();
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function memberRow(m,owner){
+  const who=esc(m.email||'—')+(owner?' <span class="pill src">المالك</span>':'');
+  const act=owner?'':`<button class="btn ghost sm" onclick="changeRole(${m.id},'${m.team_role==='admin'?'member':'admin'}')">${m.team_role==='admin'?'خلّيه عضو':'خلّيه أدمن'}</button>
+    <button class="btn ghost sm" onclick="removeMember(${m.id})">إزالة</button>`;
+  return `<tr><td class="mono">${who}</td><td>${esc(owner?'مالك':(m.team_role||'member'))}</td>
+    <td class="mono">${dshort(m.last_login)}</td><td style="white-space:nowrap">${act}</td></tr>`;
+}
+async function loadTeamData(){
+  const box=$('#teamData'); if(!box) return; box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    if(teamTab==='activity'){
+      const r=await api('/api/team/activity?page=1');
+      const items=r.items||[];
+      if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش نشاط لسه</div></div>'; return; }
+      box.innerHTML=`<div class="box"><h3>النشاط — مين صرف إيه</h3>
+        <table><thead><tr><th>العضو</th><th>العملية</th><th>النقط</th><th>الوقت</th></tr></thead>
+        <tbody>${items.map(x=>`<tr>
+          <td class="mono">${esc(x.user_email||'المالك')}</td>
+          <td>${esc(reasonAr(x.reason))}</td>
+          <td style="color:${(x.delta_total||0)<0?'var(--red)':'var(--green)'}">${x.delta_total||0}</td>
+          <td class="mono">${dshort(x.created_at)}</td></tr>`).join('')}</tbody></table></div>`;
+    }else if(teamTab==='tasks'){
+      const r=await api('/api/team/tasks?page=1');
+      const items=r.items||[];
+      if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش مهام</div></div>'; return; }
+      box.innerHTML=`<div class="box"><h3>مهام الفتح الجماعي</h3>
+        <table><thead><tr><th>العضو</th><th>النوع</th><th>النطاق</th><th>الحالة</th><th>الوقت</th></tr></thead>
+        <tbody>${items.map(x=>`<tr><td class="mono">${esc(x.user_email||'المالك')}</td>
+          <td>${esc(x.kind||'—')}</td><td>${esc(x.scope||'—')}</td><td>${esc(x.status||'—')}</td>
+          <td class="mono">${dshort(x.created_at)}</td></tr>`).join('')}</tbody></table></div>`;
+    }else{
+      const r=await api('/api/team/downloads?page=1');
+      const items=r.items||[];
+      if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش ملفات محمّلة</div></div>'; return; }
+      box.innerHTML=`<div class="box"><h3>الملفات المحمّلة</h3>
+        <table><thead><tr><th>العضو</th><th>الملف</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>${items.map(x=>`<tr><td class="mono">${esc(x.user_email||'المالك')}</td>
+          <td class="mono">${esc(x.file_name||x.name||x.container_id||'—')}</td>
+          <td>${esc(x.status||'—')}</td>
+          <td>${(x.download_id||x.id)?`<button class="btn ghost sm" onclick="dlRaw(${x.download_id||x.id},'${esc(x.download_token||'')}')">تحميل</button>`:'—'}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function dlRaw(id,token){
+  confirmAct('تحميل ملف خام','هيتجهّز رابط تحميل مؤقت للملف. تأكد؟',async()=>{
+    const r=await api('/api/raw/download',{method:'POST',body:JSON.stringify({download_id:id,token,confirm:true})});
+    if(r.url){ window.open(r.url,'_blank','noopener'); toast('اتفتح رابط التحميل',true); }
+  },'تحميل');
+}
+function inviteMember(){
+  const email=$('#invEmail').value.trim(), name=$('#invName').value.trim(), role=$('#invRole').value;
+  if(!email){ toast('اكتب الإيميل'); return; }
+  confirmAct('دعوة عضو',`هتتبعت دعوة بالإيميل لـ ${email}. العضو هيشارك رصيدك المشترك. تأكد؟`,async()=>{
+    await api('/api/team/invite',{method:'POST',body:JSON.stringify({email,name,role,confirm:true})});
+    $('#invEmail').value=''; $('#invName').value=''; toast('اتبعتت الدعوة',true); loadTeam();
+  },'ابعت الدعوة');
+}
+function revokeInv(id){ confirmAct('سحب الدعوة','تلغي الدعوة دي؟',async()=>{
+  await api(`/api/team/invitations/${id}/revoke`,{method:'POST',body:JSON.stringify({confirm:true})}); toast('اتسحبت',true); loadTeam(); }); }
+async function changeRole(id,role){
+  try{ await api(`/api/team/members/${id}/role`,{method:'POST',body:JSON.stringify({role})}); toast('اتغيّر الدور',true); loadTeam(); }catch(e){ toast(e.message); }
+}
+function removeMember(id){ confirmAct('إزالة عضو','هيتشال من الفريق (حسابه مش هيتمسح). تأكد؟',async()=>{
+  await api(`/api/team/members/${id}/remove`,{method:'POST',body:JSON.stringify({confirm:true})}); toast('اتشال',true); loadTeam(); }); }
+
+/* ---------- stats ---------- */
+async function loadStats(){
+  const box=$('#statsBox'); box.innerHTML='<div class="spin">...بحمّل</div>';
+  try{
+    const r=await api('/api/stats');
+    const svc=r.service||{}, mon=r.monitoring||{};
+    const cards=[];
+    if(typeof svc.total_leaks==='number'||svc.leaks) cards.push(statHtml2('إجمالي السجلات',svc.total_leaks||svc.leaks));
+    const monUsed=(mon.used!=null?mon.used:(mon.assets_used));
+    const monLim=(mon.limit!=null?mon.limit:(mon.assets_limit));
+    cards.push(statHtml2('أصول مراقبة',(monUsed!=null?monUsed:'—')+(monLim!=null?' / '+monLim:'')));
+    box.innerHTML=`<div class="row" style="margin-bottom:16px">${cards.join('')}</div>
+      <div class="box"><h3>تفاصيل</h3><pre style="white-space:pre-wrap;direction:ltr;text-align:left;font-size:12px;color:#aeb9c9;background:var(--bg);padding:12px;border-radius:8px;overflow:auto">${esc(JSON.stringify(r,null,2))}</pre></div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- boot ---------- */
+(async()=>{ try{ const s=await api('/api/session'); if(s.auth) showApp(); }catch(e){} })();
+</script>
+</body>
+</html>
