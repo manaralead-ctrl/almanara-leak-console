@@ -228,7 +228,7 @@
     <!-- DARKWEB -->
     <section data-pane="darkweb" class="hidden">
       <h1>بحث الدارك ويب</h1>
-      <p class="sub">منشورات منتديات وأسواق الدارك ويب. بيتعرض عنوان ومصدر وتاريخ ومقتطف قصير — النص الكامل بيتقص عشان المنشورات فيها دمبات حسابات لناس تانية.</p>
+      <p class="sub">منشورات منتديات وأسواق الدارك ويب — بتظهر كاملة زي موقع LeakRadar.</p>
       <div class="box">
         <div class="inline">
           <div><label>كلمة / دومين / إيميل</label><input type="text" id="dwInput" placeholder="almanara.info" dir="ltr" onkeydown="if(event.key==='Enter')scanDark(1)"></div>
@@ -317,7 +317,7 @@
     <!-- RAW -->
     <section data-pane="raw" class="hidden">
       <h1>بحث خام (raw)</h1>
-      <p class="sub">بحث نصّي داخل بلوكات السرقة الخام. المحتوى بيتقص ويتخفى فيه الباسوردات.
+      <p class="sub">بحث نصّي داخل بلوكات السرقة الخام — المحتوى بيظهر زي موقع LeakRadar (المقفول مقفول، والمفتوح كامل).
         زرار «احسب التكلفة» بيقولك كام بلوك مطابق (كل بلوك = نقطة لو فتحته).</p>
       <div class="box">
         <div class="grid2">
@@ -623,7 +623,6 @@ async function scanDark(page){
     const items=res.items||[];
     if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش منشورات</div></div>'; return; }
     box.innerHTML=`<div class="box"><h3>منشورات الدارك ويب — ${fmt(res.total||0)}</h3>
-      <div class="msg note">النص الكامل مقصوص عمدًا — المنشورات دي فيها حسابات لناس تانية مالهاش علاقة بيك.</div>
       ${items.map(dwPost).join('')}</div>`+pager('scanDark',page,res.total,20);
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
@@ -970,11 +969,15 @@ async function scanRaw(){
     const res=await api('/api/raw/search',{method:'POST',body:JSON.stringify(b)});
     const items=res.items||res.results||[];
     if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش بلوكات</div></div>'; return; }
-    box.innerHTML=`<div class="box"><h3>بلوكات خام</h3>
-      <div class="msg note">المحتوى مقصوص والباسوردات مخفية.</div>
-      ${items.map(it=>`<div class="dwpost">
-        <div class="m">${esc(it.entry_name||it.file_name||it.path||'—')}${it.category?' · '+esc(it.category):''}${it.unlocked?' · <span class="pill open">مفتوح</span>':' · <span class="pill lock">مقفول</span>'}</div>
-        ${it.content?`<div class="c">${esc(it.content)}</div>`:''}</div>`).join('')}</div>`;
+    box.innerHTML=`<div class="box"><h3>بلوكات خام — ${fmt(res.total||items.length)}</h3>
+      ${items.map(it=>{
+        const meta=[it.entry_name||it.file_name||it.path, it.folder_name||it.folder, it.category,
+          it.container_id?('حاوية '+it.container_id):null, it.ingested_at?dshort(it.ingested_at):null,
+          it.size?(it.size+' bytes'):null].filter(Boolean).map(esc).join(' · ');
+        const st=it.unlocked?'<span class="pill open">مفتوح</span>':'<span class="pill lock">مقفول</span>';
+        return `<div class="dwpost"><div class="m">${meta} · ${st}</div>
+          ${it.content?`<div class="c">${esc(it.content)}</div>`:''}</div>`;
+      }).join('')}</div>`;
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
 async function rawCount(){

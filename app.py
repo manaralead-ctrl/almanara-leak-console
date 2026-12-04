@@ -177,15 +177,10 @@ _CRED_RE = re.compile(r"([^\s:;|]+@[^\s:;|]+)\s*[:;|]\s*\S+")
 
 
 def _clip_dw(res):
-    """Dark-web post bodies are dumps of other people's credentials.
-    Keep a short snippet only, and mask the secret of every
-    identifier:password pair in it, before anything reaches the browser."""
-    for it in (res.get("items") or []):
-        c = it.get("content") or ""
-        clipped = len(c) > DARKWEB_SNIPPET
-        c = _CRED_RE.sub(r"\1:••••", c[:DARKWEB_SNIPPET])
-        it["content"] = c + (" …" if clipped else "")
-        it["content_clipped"] = clipped
+    """Pass dark-web posts through as LeakRadar returns them, so the app
+    mirrors the vendor's own output for the account that owns the key.
+    No extra masking: the same data is already shown on leakradar.io."""
+    return res
 
 
 # --------------------------- read APIs ---------------------------
@@ -897,13 +892,8 @@ def raw_download():
 # --------------------------- raw search ---------------------------
 
 def _clip_raw(res):
-    """Raw blocks are large stealer-log dumps. Clip and mask like dark web."""
-    for it in (res.get("items") or res.get("results") or []):
-        c = it.get("content") or it.get("block") or it.get("text") or ""
-        if c:
-            clipped = len(c) > DARKWEB_SNIPPET
-            it["content"] = _CRED_RE.sub(r"\1:••••", c[:DARKWEB_SNIPPET]) + (" …" if clipped else "")
-            it["content_clipped"] = clipped
+    """Pass raw blocks through as LeakRadar returns them (locked ones come
+    masked from the vendor, unlocked ones in full), mirroring the site."""
     return res
 
 
