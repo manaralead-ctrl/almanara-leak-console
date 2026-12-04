@@ -725,7 +725,7 @@ async function bulkCheck(){
           <td>${fmt(x.darkweb_total)}</td>
           <td style="color:${x.weak_passwords?'var(--red)':'var(--muted)'}">${fmt(x.weak_passwords)}</td>
           <td class="mono">${dshort(x.latest_seen)}</td>
-          <td class="mono">${(x.phones||[]).length?esc(x.phones.join('، ')):'—'}</td>
+          <td class="mono">${(x.phones||[]).length?esc(x.phones.join('، ')):'—'}${(x.errors||[]).length?` <span class="pill lock" title="${esc((x.errors||[]).join(','))}">⚠ مصدر فشل</span>`:''}</td>
         </tr>`;
       }).join('')}</tbody></table>
       <div class="hint">«سجلات السرقة» الرقم الصغير الأخضر = المفتوح منها. الأرقام المحتملة مستخرجة من نص الدارك ويب، راجعها قبل ما تعتمد عليها.</div></div>`;

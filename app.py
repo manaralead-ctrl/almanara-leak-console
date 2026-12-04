@@ -432,9 +432,12 @@ def bulk_check():
                "darkweb_total": 0, "weak_passwords": 0, "latest_seen": None,
                "phones": [], "errors": []}
         try:
+            # search both email and username matches (same as the single
+            # email tab): some records carry the address in the username
+            # field, and forcing is_email=True would miss those.
             st = lr_request("POST", "/search/email",
                             params={"page": 1, "page_size": 100},
-                            json_body={"email": email, "is_email": True})
+                            json_body={"email": email})
             row["stealer_total"] = st.get("total", 0)
             row["stealer_unlocked"] = st.get("total_unlocked", 0)
             for it in st.get("items", []) or []:
