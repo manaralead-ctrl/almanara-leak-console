@@ -715,13 +715,14 @@ async function bulkCheck(){
     const rows=r.results||[];
     if(!rows.length){ box.innerHTML='<div class="box"><div class="empty">مفيش إيميلات صحيحة</div></div>'; return; }
     box.innerHTML=`<div class="box"><h3>النتيجة (${rows.length} إيميل)</h3>
-      <table><thead><tr><th>الإيميل</th><th>سجلات السرقة</th><th>كومبوليست</th><th>دارك ويب</th><th>باسوردات ضعيفة</th><th>آخر ظهور</th><th>أرقام محتملة</th></tr></thead>
+      <table><thead><tr><th>الإيميل</th><th>سجلات السرقة</th><th>كومبوليست</th><th>خام (raw)</th><th>دارك ويب</th><th>باسوردات ضعيفة</th><th>آخر ظهور</th><th>أرقام محتملة</th></tr></thead>
       <tbody>${rows.map(x=>{
         const risk=(x.stealer_total||0)+(x.combolist_total||0)>0;
         return `<tr>
           <td class="mono">${esc(x.email)}</td>
           <td style="color:${x.stealer_total?'var(--red)':'var(--muted)'}">${fmt(x.stealer_total)}${x.stealer_unlocked?` <span class="pill open">${fmt(x.stealer_unlocked)}</span>`:''}</td>
           <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
+          <td style="color:${x.raw_total?'var(--gold2)':'var(--muted)'}">${fmt(x.raw_total)}</td>
           <td>${fmt(x.darkweb_total)}</td>
           <td style="color:${x.weak_passwords?'var(--red)':'var(--muted)'}">${fmt(x.weak_passwords)}</td>
           <td class="mono">${dshort(x.latest_seen)}</td>

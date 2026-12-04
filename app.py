@@ -429,8 +429,8 @@ def bulk_check():
     results = []
     for email in emails:
         row = {"email": email, "stealer_total": 0, "combolist_total": 0,
-               "darkweb_total": 0, "weak_passwords": 0, "latest_seen": None,
-               "phones": [], "errors": []}
+               "raw_total": 0, "darkweb_total": 0, "weak_passwords": 0,
+               "latest_seen": None, "phones": [], "errors": []}
         try:
             # search both email and username matches (same as the single
             # email tab): some records carry the address in the username
@@ -455,6 +455,13 @@ def bulk_check():
             row["combolist_total"] = cb.get("total", 0)
         except LRError:
             row["errors"].append("combolist")
+        try:
+            # the structured email index misses records that live only in raw
+            # stealer-log files; the raw count catches those (what the site shows)
+            rc = lr_request("POST", "/search/raw/count", json_body={"q": email})
+            row["raw_total"] = rc.get("total", 0)
+        except LRError:
+            row["errors"].append("raw")
         try:
             dw = lr_request("POST", "/search/dark-web",
                             params={"page": 1, "page_size": 10},
