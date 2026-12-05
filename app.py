@@ -18,6 +18,8 @@ import re
 import time
 import hashlib
 import functools
+import threading
+import uuid
 import secrets
 
 import requests
@@ -420,6 +422,125 @@ def _extract_phones(text):
     return out
 
 
+# --------- shared one-email scan + background bulk job ----------
+
+def _scan_email(email):
+    """Full per-email exposure scan (reads only, no points). Returns the same
+    detail the client-check tab shows at summary level, plus phones."""
+    row = {"email": email, "stealer_total": 0, "stealer_unlocked": 0,
+           "combolist_total": 0, "raw_total": 0, "darkweb_total": 0,
+           "weak_passwords": 0, "latest_seen": None, "phones": [], "errors": []}
+    try:
+        st = lr_request("POST", "/search/email",
+                        params={"page": 1, "page_size": 100},
+                        json_body={"email": email})
+        row["stealer_total"] = st.get("total", 0)
+        row["stealer_unlocked"] = st.get("total_unlocked", 0)
+        for it in st.get("items", []) or []:
+            if (it.get("password_strength") or 9) < 4:
+                row["weak_passwords"] += 1
+            d = it.get("added_at")
+            if d and (row["latest_seen"] is None or d > row["latest_seen"]):
+                row["latest_seen"] = d
+    except LRError:
+        row["errors"].append("stealer")
+    try:
+        row["combolist_total"] = lr_request("POST", "/search/combolist/email",
+                                            params={"page": 1, "page_size": 1},
+                                            json_body={"email": email}).get("total", 0)
+    except LRError:
+        row["errors"].append("combolist")
+    try:
+        row["raw_total"] = lr_request("POST", "/search/raw/count",
+                                      json_body={"q": email}).get("total", 0)
+    except LRError:
+        row["errors"].append("raw")
+    try:
+        dw = lr_request("POST", "/search/dark-web",
+                        params={"page": 1, "page_size": 10},
+                        json_body={"query": email})
+        row["darkweb_total"] = dw.get("total", 0)
+        phones, local = set(), email.split("@")[0]
+        for it in dw.get("items", []) or []:
+            for line in (it.get("content") or "").splitlines():
+                if email in line or (len(local) >= 4 and local in line):
+                    for ph in _extract_phones(line):
+                        phones.add(ph)
+        row["phones"] = sorted(phones)[:5]
+    except LRError:
+        row["errors"].append("darkweb")
+    return row
+
+
+_JOBS = {}
+_JOBS_LOCK = threading.Lock()
+BULK_MAX = 50
+
+
+def _parse_emails(raw):
+    parts = raw if isinstance(raw, list) else re.split(r"[\s,;]+", str(raw or ""))
+    out, seen = [], set()
+    for p in parts:
+        e = str(p).strip().lower()
+        if e and "@" in e and e not in seen:
+            seen.add(e)
+            out.append(e)
+    return out
+
+
+def _run_bulk_job(job_id, emails):
+    for email in emails:
+        try:
+            row = _scan_email(email)
+        except Exception:  # never let one bad email kill the whole job
+            row = {"email": email, "errors": ["fatal"], "stealer_total": 0,
+                   "combolist_total": 0, "raw_total": 0, "darkweb_total": 0,
+                   "weak_passwords": 0, "latest_seen": None, "phones": []}
+        with _JOBS_LOCK:
+            j = _JOBS.get(job_id)
+            if not j or j.get("cancelled"):
+                return
+            j["results"].append(row)
+            j["done"] = len(j["results"])
+        time.sleep(0.15)  # stay well under LeakRadar's search rate limit
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        if j:
+            j["status"] = "done"
+
+
+@app.post("/api/bulk-check/start")
+@login_required
+def bulk_start():
+    data = request.get_json(silent=True) or {}
+    emails = _parse_emails(data.get("emails"))
+    if not emails:
+        return jsonify({"detail": "اكتب إيميل واحد صحيح على الأقل"}), 400
+    truncated = len(emails) > BULK_MAX
+    emails = emails[:BULK_MAX]
+    job_id = uuid.uuid4().hex
+    with _JOBS_LOCK:
+        # keep the store small: drop finished jobs beyond the last few
+        for k in [k for k, v in _JOBS.items() if v.get("status") == "done"][:-3]:
+            _JOBS.pop(k, None)
+        _JOBS[job_id] = {"status": "running", "total": len(emails),
+                         "done": 0, "results": [], "cancelled": False}
+    threading.Thread(target=_run_bulk_job, args=(job_id, emails), daemon=True).start()
+    return jsonify({"job": job_id, "total": len(emails), "truncated": truncated})
+
+
+@app.get("/api/bulk-check/status")
+@login_required
+def bulk_status():
+    job_id = request.args.get("job", "")
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        if not j:
+            return jsonify({"detail": "المهمة مش موجودة أو انتهت صلاحيتها"}), 404
+        return jsonify({"status": j["status"], "total": j["total"],
+                        "done": j["done"], "results": list(j["results"])})
+
+
 @app.post("/api/bulk-check")
 @login_required
 def bulk_check():
@@ -499,6 +620,68 @@ def bulk_check():
             row["errors"].append("darkweb")
         results.append(row)
     return jsonify({"results": results, "count": len(results)})
+
+
+@app.post("/api/client-check")
+@login_required
+def client_check():
+    """One email -> everything needed to brief a client on a call:
+    the exposed stealer-log records (with the plaintext the client already
+    owns), how many combolist/raw/dark-web hits, and phone-like numbers found
+    beside this email in dark-web posts. For the client's own account, with
+    their consent. Reads only; spends no points."""
+    data = request.get_json(silent=True) or {}
+    email = (data.get("value") or data.get("email") or "").strip().lower()
+    if not email or "@" not in email:
+        return jsonify({"detail": "اكتب إيميل العميل"}), 400
+    out = {"email": email, "records": [], "combolist_total": 0, "raw_total": 0,
+           "darkweb_total": 0, "phones": [], "weak": 0, "latest_seen": None, "errors": []}
+    try:
+        st = lr_request("POST", "/search/email",
+                        params={"page": 1, "page_size": 100},
+                        json_body={"email": email})
+        out["stealer_total"] = st.get("total", 0)
+        for it in st.get("items", []) or []:
+            ps = it.get("password_strength")
+            if (ps or 9) < 4:
+                out["weak"] += 1
+            d = it.get("added_at")
+            if d and (out["latest_seen"] is None or d > out["latest_seen"]):
+                out["latest_seen"] = d
+            out["records"].append({
+                "url": it.get("url") or "—", "username": it.get("username") or "—",
+                "password": it.get("password") or "", "password_strength": ps,
+                "added_at": it.get("added_at")})
+    except LRError:
+        out["errors"].append("stealer")
+    try:
+        out["combolist_total"] = lr_request("POST", "/search/combolist/email",
+                                            params={"page": 1, "page_size": 1},
+                                            json_body={"email": email}).get("total", 0)
+    except LRError:
+        out["errors"].append("combolist")
+    try:
+        out["raw_total"] = lr_request("POST", "/search/raw/count",
+                                      json_body={"q": email}).get("total", 0)
+    except LRError:
+        out["errors"].append("raw")
+    try:
+        dw = lr_request("POST", "/search/dark-web",
+                        params={"page": 1, "page_size": 10},
+                        json_body={"query": email})
+        out["darkweb_total"] = dw.get("total", 0)
+        phones, local = set(), email.split("@")[0]
+        for it in dw.get("items", []) or []:
+            for line in (it.get("content") or "").splitlines():
+                if email in line or (len(local) >= 4 and local in line):
+                    for ph in _extract_phones(line):
+                        phones.add(ph)
+        out["phones"] = sorted(phones)[:5]
+    except LRError:
+        out["errors"].append("darkweb")
+    out["exposed"] = bool(out.get("stealer_total") or out["combolist_total"]
+                          or out["raw_total"] or out["darkweb_total"])
+    return jsonify(out)
 
 
 @app.get("/api/unlocked")

@@ -135,6 +135,7 @@
     <button data-tab="dash" class="on" onclick="go('dash')">📊 اللوحة</button>
     <button data-tab="enrich" onclick="go('enrich')">🔎 بحث شامل</button>
     <button data-tab="bulk" onclick="go('bulk')">📋 فحص جماعي</button>
+    <button data-tab="client" onclick="go('client')">🛡️ فحص العميل</button>
     <div class="seclabel">بحث</div>
     <button data-tab="email" onclick="go('email')">✉️ إيميل / رقم</button>
     <button data-tab="domain" onclick="go('domain')">🌐 دومين</button>
@@ -181,8 +182,8 @@
     <!-- BULK -->
     <section data-pane="bulk" class="hidden">
       <h1>فحص جماعي للإيميلات</h1>
-      <p class="sub">حط كذا إيميل (كل واحد في سطر، أو مفصولين بفاصلة)، وهيطلّعلك لكل واحد أرقام تعرّضه + أي أرقام تليفون محتملة من محتوى الدارك ويب. قراءة بس من غير صرف نقط. لحد ١٥ إيميل في المرة.<br>
-      ملاحظة: أرقام التليفون best-effort — LeakRadar مفيهوش خانة تليفون، فبتتستخرج من النص والنتيجة مش مضمونة.</p>
+      <p class="sub">حط كذا إيميل (كل واحد في سطر، أو مفصولين بفاصلة)، وهيطلّعلك لكل واحد أرقام تعرّضه + أي أرقام تليفون محتملة من محتوى الدارك ويب. قراءة بس من غير صرف نقط. لحد ٥٠ إيميل في المرة، بيتفحصوا واحد واحد قدامك.<br>
+      ⚠️ ملاحظة مهمة: LeakRadar مفيهوش خانة رقم تليفون أصلاً. أي رقم بيطلع هو <b>تخمين</b> مستخرج من نص الدارك ويب، وممكن يكون أي رقم (طلب/تاريخ/ID). متقولوش لعميل كرقمه المؤكد — راجعه بنفسك.</p>
       <div class="box">
         <label>الإيميلات</label>
         <textarea id="bulkInput" rows="5" placeholder="a@mail.com&#10;b@mail.com&#10;c@mail.com" dir="ltr"
@@ -193,6 +194,19 @@
     </section>
 
     <!-- EMAIL -->
+    <section data-pane="client" class="hidden">
+      <h1>فحص العميل</h1>
+      <p class="sub">اكتب إيميل العميل، تطلعلك كل تفاصيل التسريب في صفحة واحدة تقراها في المكالمة، وتقدر تطبع تقرير بهوية المنارة تبعتهوله.</p>
+      <div class="box">
+        <div class="inline">
+          <div style="flex:1"><label>إيميل العميل</label><input type="text" id="clInput" placeholder="name@mail.com" dir="ltr" onkeydown="if(event.key==='Enter')clientCheck()"></div>
+          <button class="btn" onclick="clientCheck()">افحص</button>
+        </div>
+        <div class="hint">خدمة مجانية لعملائك اللي طلبوها — بتوريه بياناته هو عشان يحمي حساباته.</div>
+      </div>
+      <div id="clResult"></div>
+    </section>
+
     <section data-pane="email" class="hidden">
       <h1>فحص إيميل / يوزرنيم / رقم</h1>
       <p class="sub">البحث في سجلات السرقة. التليفون بيتبحث كاسم دخول.</p>
@@ -726,34 +740,50 @@ function statHtml2(k,v,cls){return `<div class="stat"><div class="k">${esc(k)}</
 
 /* open one email's full detail (all datasets) in the بحث شامل tab */
 function openDetail(email){
-  go('enrich'); $('#enInput').value=email; runEnrich();
+  go('client'); $('#clInput').value=email; clientCheck();
 }
 
-/* ---------- bulk email check ---------- */
+/* ---------- bulk email check (background job) ---------- */
+let bulkTimer=null;
+function bulkRender(box, rows, status, total){
+  const done=rows.length;
+  const pct=total?Math.round(done/total*100):0;
+  const bar=status==='running'
+    ? `<div class="hint">بيفحص... ${done} / ${total} <div style="height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:var(--gold2);transition:.3s"></div></div></div>`
+    : `<div class="hint">خلص — ${done} إيميل.</div>`;
+  box.innerHTML=`<div class="box"><h3>النتيجة (${done}${status==='running'?' / '+total:''})</h3>
+    ${bar}
+    <table style="margin-top:10px"><thead><tr><th>الإيميل</th><th>سجلات السرقة</th><th>كومبوليست</th><th>خام (raw)</th><th>دارك ويب</th><th>باسوردات ضعيفة</th><th>آخر ظهور</th><th>أرقام (تخمين غير مؤكد ⚠)</th></tr></thead>
+    <tbody>${rows.map(x=>`<tr>
+      <td class="mono"><a href="#" onclick="openDetail('${esc(x.email)}');return false" style="color:var(--gold2)">${esc(x.email)}</a></td>
+      <td style="color:${x.stealer_total?'var(--red)':'var(--muted)'}">${fmt(x.stealer_total)}${x.stealer_unlocked?` <span class="pill open">${fmt(x.stealer_unlocked)}</span>`:''}</td>
+      <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
+      <td style="color:${x.raw_total?'var(--gold2)':'var(--muted)'}">${fmt(x.raw_total)}</td>
+      <td>${fmt(x.darkweb_total)}</td>
+      <td style="color:${x.weak_passwords?'var(--red)':'var(--muted)'}">${fmt(x.weak_passwords)}</td>
+      <td class="mono">${dshort(x.latest_seen)}</td>
+      <td class="mono">${(x.phones||[]).length?`<span style="color:var(--gold2)" title="تخمين من نص الدارك ويب — مش مؤكد">${esc(x.phones.join('، '))} ⚠</span>`:'—'}${(x.errors||[]).length?` <span class="pill lock" title="${esc((x.errors||[]).join(','))}">⚠</span>`:''}</td>
+    </tr>`).join('')}</tbody></table>
+    <div class="hint">دوس على أي إيميل يفتحلك تفاصيله الكاملة بالباسوردات في تبويب «فحص العميل».</div></div>`;
+}
 async function bulkCheck(){
   const emails=$('#bulkInput').value.trim();
   if(!emails){ toast('اكتب إيميل واحد على الأقل'); return; }
-  const box=$('#bulkResult'); box.innerHTML='<div class="spin">...بفحص كل إيميل عبر المصادر، استنى شوية</div>';
+  if(bulkTimer){ clearInterval(bulkTimer); bulkTimer=null; }
+  const box=$('#bulkResult'); box.innerHTML='<div class="box"><div class="spin">...ببدأ الفحص</div></div>';
   try{
-    const r=await api('/api/bulk-check',{method:'POST',body:JSON.stringify({emails})});
-    const rows=r.results||[];
-    if(!rows.length){ box.innerHTML='<div class="box"><div class="empty">مفيش إيميلات صحيحة</div></div>'; return; }
-    box.innerHTML=`<div class="box"><h3>النتيجة (${rows.length} إيميل)</h3>
-      <table><thead><tr><th>الإيميل</th><th>سجلات السرقة</th><th>كومبوليست</th><th>خام (raw)</th><th>دارك ويب</th><th>باسوردات ضعيفة</th><th>آخر ظهور</th><th>أرقام محتملة</th></tr></thead>
-      <tbody>${rows.map(x=>{
-        const risk=(x.stealer_total||0)+(x.combolist_total||0)>0;
-        return `<tr>
-          <td class="mono"><a href="#" onclick="openDetail('${esc(x.email)}');return false" style="color:var(--gold2)">${esc(x.email)}</a></td>
-          <td style="color:${x.stealer_total?'var(--red)':'var(--muted)'}">${fmt(x.stealer_total)}${x.stealer_unlocked?` <span class="pill open">${fmt(x.stealer_unlocked)}</span>`:''}</td>
-          <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
-          <td style="color:${x.raw_total?'var(--gold2)':'var(--muted)'}">${fmt(x.raw_total)}</td>
-          <td>${fmt(x.darkweb_total)}</td>
-          <td style="color:${x.weak_passwords?'var(--red)':'var(--muted)'}">${fmt(x.weak_passwords)}</td>
-          <td class="mono">${dshort(x.latest_seen)}</td>
-          <td class="mono">${(x.phones||[]).length?esc(x.phones.join('، ')):'—'}${(x.errors||[]).length?` <span class="pill lock" title="${esc((x.errors||[]).join(','))}">⚠ مصدر فشل</span>`:''}</td>
-        </tr>`;
-      }).join('')}</tbody></table>
-      <div class="hint">«سجلات السرقة» الرقم الصغير الأخضر = المفتوح منها. الأرقام المحتملة مستخرجة من نص الدارك ويب، راجعها قبل ما تعتمد عليها.</div></div>`;
+    const r=await api('/api/bulk-check/start',{method:'POST',body:JSON.stringify({emails})});
+    if(r.truncated) toast('اتفحص أول ٥٠ إيميل بس');
+    const job=r.job, total=r.total;
+    const poll=async()=>{
+      try{
+        const s=await api('/api/bulk-check/status?job='+encodeURIComponent(job));
+        bulkRender(box, s.results||[], s.status, total);
+        if(s.status!=='running'){ clearInterval(bulkTimer); bulkTimer=null; }
+      }catch(e){ clearInterval(bulkTimer); bulkTimer=null; box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+    };
+    await poll();
+    bulkTimer=setInterval(poll, 1500);
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
 
@@ -1129,6 +1159,106 @@ function delChannel(id){
 
 /* ---------- team ---------- */
 let teamTab='spend';
+let lastClient=null;
+async function clientCheck(){
+  const email=($('#clInput').value||'').trim().toLowerCase();
+  const box=$('#clResult');
+  if(!email||!email.includes('@')){ box.innerHTML='<div class="msg err">اكتب إيميل صحيح</div>'; return; }
+  box.innerHTML='<div class="box"><div class="spin">...بفحص</div></div>';
+  try{
+    const r=await api('/api/client-check',{method:'POST',body:JSON.stringify({value:email})});
+    lastClient=r;
+    const recs=r.records||[];
+    const badge=r.exposed?'<span class="pill" style="background:#5b1a1a;color:#ffb4b4">⚠️ مكشوف</span>':'<span class="pill" style="background:#17402a;color:#7ee0a6">✓ نظيف</span>';
+    box.innerHTML=`<div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <h3 style="margin:0">${esc(email)} ${badge}</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label class="hint" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="clWithPw"> ضمّن الباسوردات في التقرير</label>
+          <button class="btn ghost sm" onclick="clientReport()">🖨️ تقرير للعميل (PDF)</button>
+        </div>
+      </div>
+      <div class="row" style="margin:14px 0">
+        ${statHtml2('سجلات السرقة',fmt(r.stealer_total||0),'')}
+        ${statHtml2('كومبوليست',fmt(r.combolist_total||0),'')}
+        ${statHtml2('خام (raw)',fmt(r.raw_total||0),'')}
+        ${statHtml2('دارك ويب',fmt(r.darkweb_total||0),'')}
+        ${statHtml2('باسوردات ضعيفة',fmt(r.weak||0),(r.weak?'':'g'))}</div>
+      ${r.phones&&r.phones.length?`<div class="hint" style="color:var(--gold2)">⚠ أرقام (تخمين غير مؤكد — مش من خانة رسمية، راجعها قبل ما تعتمد عليها): <b class="mono">${r.phones.map(esc).join('، ')}</b></div>`:''}
+      ${r.latest_seen?`<div class="hint">آخر ظهور: ${esc((r.latest_seen||'').replace('T',' ').slice(0,16))}</div>`:''}
+      ${recs.length?`<table style="margin-top:12px"><thead><tr><th>الموقع</th><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>التاريخ</th></tr></thead><tbody>
+        ${recs.map((x,i)=>`<tr><td class="mono">${esc(x.url)}</td><td class="mono">${esc(x.username)}</td>
+          <td style="white-space:nowrap">${pwCell('clpw'+i,x.password)}</td>
+          <td>${strengthBar(x.password_strength)}</td>
+          <td class="mono" style="white-space:nowrap">${x.added_at?esc((x.added_at).replace('T',' ').slice(0,10)):'—'}</td></tr>`).join('')}</tbody></table>`
+        :'<div class="empty" style="margin-top:12px">مفيش سجلات في قاعدة السرقة المباشرة — بص على عدادات الخام/الدارك ويب فوق.</div>'}
+      ${(r.errors&&r.errors.length)?`<div class="hint" style="color:var(--gold)">تعذّر فحص: ${r.errors.join('، ')}</div>`:''}
+    </div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function clientReport(){
+  if(!lastClient) return;
+  const r=lastClient, withPw=$('#clWithPw') && $('#clWithPw').checked;
+  const recs=r.records||[];
+  const d=new Date().toLocaleDateString('ar-EG',{year:'numeric',month:'long',day:'numeric'});
+  const esc2=s=>String(s==null?'':s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const statusLine=r.exposed
+    ? `<p class="bad">⚠️ إيميلك ظهر في تسريبات. ننصحك تاخد الخطوات اللي تحت دلوقتي.</p>`
+    : `<p class="ok">✓ مفيش ظهور مباشر لإيميلك في قواعدنا. فضل حريص برضه.</p>`;
+  const rows=recs.map(x=>`<tr><td>${esc2(x.url)}</td><td>${esc2(x.username)}</td>${withPw?`<td class="mono">${esc2(x.password||'—')}</td>`:''}<td>${x.added_at?esc2(x.added_at.slice(0,10)):'—'}</td></tr>`).join('');
+  const tbl=recs.length?`<h2>الحسابات المكشوفة</h2><table><thead><tr><th>الموقع</th><th>اسم الدخول</th>${withPw?'<th>الباسورد</th>':''}<th>تاريخ الرصد</th></tr></thead><tbody>${rows}</tbody></table>`:'';
+  const counts=`<ul class="counts">
+    <li>سجلات السرقة: <b>${r.stealer_total||0}</b></li>
+    <li>كومبوليست: <b>${r.combolist_total||0}</b></li>
+    <li>ملفات خام: <b>${r.raw_total||0}</b></li>
+    <li>دارك ويب: <b>${r.darkweb_total||0}</b></li></ul>`;
+  const steps=`<h2>خطوات تحمي بيها نفسك</h2><ol class="steps">
+    <li>غيّر باسورد الحسابات المكشوفة فوراً، وأي حساب تاني بتستخدم فيه نفس الباسورد.</li>
+    <li>فعّل التحقق بخطوتين (2FA) على الإيميل والبنك ومنصات التداول.</li>
+    <li>ماتستخدمش نفس الباسورد في أكتر من مكان — استخدم مدير كلمات سر.</li>
+    <li>خلّي بالك من رسائل التصيّد اللي تطلب بياناتك أو تحويلات.</li>
+    <li>راجع أجهزتك من أي برامج مشبوهة (infostealer).</li></ol>`;
+  const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+    <title>تقرير حماية حسابك — المنارة</title>
+    <style>
+      *{font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+      body{margin:0;color:#1a2233;background:#fff}
+      .wrap{max-width:820px;margin:0 auto;padding:40px 46px}
+      .head{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #e8b04b;padding-bottom:16px}
+      .brand{font-size:24px;font-weight:800;color:#13233f}.brand small{display:block;font-size:12px;color:#6b7891;font-weight:400}
+      .meta{text-align:left;font-size:12px;color:#6b7891}
+      h1{font-size:22px;margin:26px 0 6px}
+      .sub{color:#6b7891;margin:0 0 18px;font-size:13px}
+      .bad{background:#fdeaea;color:#a11;padding:12px 16px;border-radius:10px;font-weight:600}
+      .ok{background:#eafaf0;color:#176a3a;padding:12px 16px;border-radius:10px;font-weight:600}
+      h2{font-size:16px;margin:24px 0 10px;color:#13233f}
+      table{width:100%;border-collapse:collapse;font-size:12.5px}
+      th,td{border:1px solid #e4e8f0;padding:7px 9px;text-align:right}
+      th{background:#f4f6fa;color:#46506a}
+      .mono{font-family:'Courier New',monospace;direction:ltr;text-align:left}
+      .counts{list-style:none;padding:0;display:flex;gap:18px;flex-wrap:wrap;font-size:13px}
+      .counts li{background:#f4f6fa;padding:8px 14px;border-radius:8px}.counts b{color:#13233f}
+      .steps li{margin:7px 0;font-size:13.5px}
+      .foot{margin-top:34px;border-top:1px solid #e4e8f0;padding-top:14px;font-size:11px;color:#8a93a8;text-align:center}
+      .pbar{text-align:center;margin:20px 0}.pbar button{background:#e8b04b;border:0;padding:11px 26px;border-radius:9px;font-size:15px;font-weight:700;cursor:pointer}
+      @media print{.pbar{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+    </style></head><body><div class="wrap">
+      <div class="head"><div class="brand">🏮 المنارة<small>خدمة حماية الحسابات</small></div>
+        <div class="meta">تقرير بتاريخ ${esc2(d)}<br>سرّي — خاص بالعميل</div></div>
+      <h1>تقرير حماية حسابك</h1>
+      <p class="sub">الحساب: <b class="mono">${esc2(r.email)}</b></p>
+      ${statusLine}
+      <h2>ملخص الظهور</h2>${counts}
+      ${r.phones&&r.phones.length?`<p class="sub" style="color:#a86b00">⚠ أرقام محتملة (تخمين غير مؤكد): <b class="mono">${r.phones.map(esc2).join(' , ')}</b></p>`:''}
+      ${tbl}
+      ${steps}
+      <div class="foot">التقرير ده خدمة مجانية من المنارة للاستشارات المالية لحماية عملائها — مش بديل عن إجراءات الأمان الرسمية لمنصاتك.</div>
+      <div class="pbar"><button onclick="window.print()">🖨️ احفظ / اطبع PDF</button></div>
+    </div></body></html>`;
+  const w=window.open('','_blank');
+  if(!w){ toast('المتصفح منع فتح النافذة — اسمح بالنوافذ المنبثقة'); return; }
+  w.document.write(html); w.document.close();
+}
 const PW={};
 function pwCell(id,pw){ PW[id]=pw||''; return `<span class="mono" id="${id}">••••••••</span><button class="eye" title="إظهار/إخفاء" onclick="togglePw('${id}')">👁</button>`; }
 function togglePw(id){const el=document.getElementById(id); if(!el) return;
