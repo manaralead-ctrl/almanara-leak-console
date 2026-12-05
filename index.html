@@ -403,7 +403,8 @@
         </div>
       </div>
       <div class="seg" id="teamTab">
-        <button class="on" data-t="activity">النشاط (مين صرف إيه)</button>
+        <button class="on" data-t="spend">سجل الصرف (نقطة → عميل)</button>
+        <button data-t="activity">النشاط (مين صرف إيه)</button>
         <button data-t="tasks">المهام</button>
         <button data-t="downloads">الملفات المحمّلة</button>
       </div>
@@ -1116,7 +1117,7 @@ function delChannel(id){
 }
 
 /* ---------- team ---------- */
-let teamTab='activity';
+let teamTab='spend';
 document.addEventListener('click',e=>{
   const b=e.target.closest('#teamTab button'); if(!b)return;
   teamTab=b.dataset.t; document.querySelectorAll('#teamTab button').forEach(x=>x.classList.toggle('on',x===b));
@@ -1159,17 +1160,30 @@ function memberRow(m,owner){
 async function loadTeamData(){
   const box=$('#teamData'); if(!box) return; box.innerHTML='<div class="spin">...بحمّل</div>';
   try{
-    if(teamTab==='activity'){
+    if(teamTab==='spend'){
+      const r=await api('/api/team/spend-log?page=1');
+      const rows=r.rows||[];
+      if(!rows.length){ box.innerHTML='<div class="box"><div class="empty">مفيش نقط اتصرفت لسه</div></div>'; return; }
+      box.innerHTML=`<div class="box"><h3>سجل الصرف — كل نقطة راحت على أنهي عميل (إجمالي ${fmt(r.total)})</h3>
+        <div class="hint">كل سطر = سجل اتفتح بنقطة. العضو متحدّد من وقت الفتح؛ لو ظهر «—» يبقى الفتح أقدم من سجل الأعضاء.</div>
+        <table><thead><tr><th>التاريخ والوقت</th><th>العضو</th><th>العميل</th><th>الموقع</th><th>قوة الباسورد</th></tr></thead>
+        <tbody>${rows.map(x=>`<tr>
+          <td class="mono">${esc((x.unlocked_at||'').replace('T',' ').slice(0,16))}</td>
+          <td class="mono">${x.member==='المالك'?'<span class="pill src">المالك</span>':esc(x.member)}</td>
+          <td class="mono">${esc(x.client)}</td>
+          <td class="mono">${esc(x.url)}</td>
+          <td>${strengthBar(x.password_strength)}</td></tr>`).join('')}</tbody></table></div>`;
+    }else if(teamTab==='activity'){
       const r=await api('/api/team/activity?page=1');
       const items=r.items||[];
       if(!items.length){ box.innerHTML='<div class="box"><div class="empty">مفيش نشاط لسه</div></div>'; return; }
       box.innerHTML=`<div class="box"><h3>النشاط — مين صرف إيه</h3>
         <table><thead><tr><th>العضو</th><th>العملية</th><th>النقط</th><th>الوقت</th></tr></thead>
         <tbody>${items.map(x=>`<tr>
-          <td class="mono">${esc(x.user_email||'المالك')}</td>
+          <td class="mono">${x.member==='المالك'?'<span class="pill src">المالك</span>':esc(x.member||'المالك')}</td>
           <td>${esc(reasonAr(x.reason))}</td>
           <td style="color:${(x.delta_total||0)<0?'var(--red)':'var(--green)'}">${x.delta_total||0}</td>
-          <td class="mono">${dshort(x.created_at)}</td></tr>`).join('')}</tbody></table></div>`;
+          <td class="mono">${(x.created_at||'').replace('T',' ').slice(0,16)}</td></tr>`).join('')}</tbody></table></div>`;
     }else if(teamTab==='tasks'){
       const r=await api('/api/team/tasks?page=1');
       const items=r.items||[];

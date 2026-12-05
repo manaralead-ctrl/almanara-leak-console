@@ -904,7 +904,50 @@ def team_activity():
         if request.args.get(q):
             params[q] = request.args.get(q)
     logs = lr_request("GET", "/profile/activities/balance-logs", params=params)
+    # expose the member who spent (it lives in metadata, not user_email)
+    for it in logs.get("items", []) or []:
+        md = it.get("metadata") or {}
+        it["member"] = md.get("team_user_email") or it.get("user_email") or "المالك"
     return jsonify(logs)
+
+
+@app.get("/api/team/spend-log")
+@login_required
+def spend_log():
+    """Every point spent, tied to the client account it unlocked and the team
+    member who spent it, newest first. Built by joining the unlocked records
+    (which carry the client username/url and unlock time) with the balance
+    logs (which carry the member in metadata) on the unlock timestamp."""
+    # 1) who spent at each moment — from balance logs (debits)
+    when_member = {}
+    try:
+        bl = lr_request("GET", "/profile/activities/balance-logs",
+                        params={"page": 1, "page_size": 1000, "direction": "debit"})
+        for e in bl.get("items", []) or []:
+            md = e.get("metadata") or {}
+            who = md.get("team_user_email") or e.get("user_email") or "المالك"
+            ts = (e.get("created_at") or "")[:19]  # to the second
+            if ts:
+                when_member[ts] = who
+    except LRError:
+        pass
+    # 2) the unlocked client accounts, each ≈ one point
+    page, size = _page_args(default_size=200, max_size=1000)
+    unl = lr_request("GET", "/profile/unlocked", params={"page": page, "page_size": size})
+    rows = []
+    for it in unl.get("items", []) or []:
+        ua = it.get("unlocked_at") or ""
+        member = when_member.get(ua[:19]) or "—"
+        rows.append({
+            "unlocked_at": ua,
+            "member": member,
+            "client": it.get("username") or "—",
+            "url": it.get("url") or "—",
+            "password_strength": it.get("password_strength"),
+            "status": it.get("status"),
+        })
+    rows.sort(key=lambda r: r["unlocked_at"], reverse=True)
+    return jsonify({"rows": rows, "total": unl.get("total", len(rows))})
 
 
 @app.get("/api/team/tasks")
