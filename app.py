@@ -911,44 +911,152 @@ def team_activity():
     return jsonify(logs)
 
 
+_SPEND_CACHE = {"at": 0.0, "data": None}
+
+
+def _build_spend(force=False):
+    """Join every point-spend event (who + when, from balance-logs) with every
+    unlocked record (which client + when). Cached 60s so profile clicks are fast."""
+    import time
+    from datetime import datetime
+    if not force and _SPEND_CACHE["data"] and time.time() - _SPEND_CACHE["at"] < 60:
+        return _SPEND_CACHE["data"]
+
+    def _ts(x):
+        try:
+            return datetime.fromisoformat((x or "").replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+
+    events = []
+    for p in range(1, 31):
+        try:
+            bl = lr_request("GET", "/profile/activities/balance-logs",
+                            params={"page": p, "page_size": 100})
+        except LRError:
+            break
+        items = bl.get("items", []) or []
+        for e in items:
+            md = e.get("metadata") or {}
+            events.append({
+                "t": _ts(e.get("created_at")),
+                "created_at": e.get("created_at"),
+                "member": md.get("team_user_email") or e.get("user_email") or "المالك",
+                "reason": e.get("reason"),
+                "delta_total": e.get("delta_total") or 0,
+                "count": md.get("unlock_count"),
+            })
+        if len(items) < 100:
+            break
+    debits = [e for e in events if e["t"] is not None and e["delta_total"] < 0]
+
+    recs = []
+    for p in range(1, 31):
+        unl = lr_request("GET", "/profile/unlocked", params={"page": p, "page_size": 100})
+        items = unl.get("items", []) or []
+        recs.extend(items)
+        if len(items) < 100:
+            break
+
+    rows = []
+    for it in recs:
+        ua = it.get("unlocked_at") or ""
+        t = _ts(ua)
+        member = "—"
+        if t is not None and debits:
+            best = min(debits, key=lambda ev: abs(ev["t"] - t))
+            if abs(best["t"] - t) <= 5:
+                member = best["member"]
+        if member == "—" and it.get("auto_unlocked"):
+            member = "فتح تلقائي (مراقبة)"
+        rows.append({"unlocked_at": ua, "member": member, "client": it.get("username") or "—",
+                     "url": it.get("url") or "—", "password": it.get("password") or "",
+                     "password_strength": it.get("password_strength"),
+                     "status": it.get("status")})
+    rows.sort(key=lambda r: r["unlocked_at"], reverse=True)
+    for e in events:
+        e.pop("t", None)
+    data = {"rows": rows, "events": events}
+    _SPEND_CACHE.update(at=time.time(), data=data)
+    return data
+
+
+def _host(u):
+    from urllib.parse import urlparse
+    try:
+        h = urlparse(u if "://" in u else "http://" + u).hostname or ""
+    except ValueError:
+        h = ""
+    return h.lower()
+
+
 @app.get("/api/team/spend-log")
 @login_required
 def spend_log():
-    """Every point spent, tied to the client account it unlocked and the team
-    member who spent it, newest first. Built by joining the unlocked records
-    (which carry the client username/url and unlock time) with the balance
-    logs (which carry the member in metadata) on the unlock timestamp."""
-    # 1) who spent at each moment — from balance logs (debits)
-    when_member = {}
-    try:
-        bl = lr_request("GET", "/profile/activities/balance-logs",
-                        params={"page": 1, "page_size": 1000, "direction": "debit"})
-        for e in bl.get("items", []) or []:
-            md = e.get("metadata") or {}
-            who = md.get("team_user_email") or e.get("user_email") or "المالك"
-            ts = (e.get("created_at") or "")[:19]  # to the second
-            if ts:
-                when_member[ts] = who
-    except LRError:
-        pass
-    # 2) the unlocked client accounts, each ≈ one point
-    page, size = _page_args(default_size=200, max_size=1000)
-    unl = lr_request("GET", "/profile/unlocked", params={"page": page, "page_size": size})
-    rows = []
-    for it in unl.get("items", []) or []:
-        ua = it.get("unlocked_at") or ""
-        member = when_member.get(ua[:19]) or "—"
-        rows.append({
-            "unlocked_at": ua,
-            "member": member,
-            "client": it.get("username") or "—",
-            "url": it.get("url") or "—",
-            "password_strength": it.get("password_strength"),
-            "status": it.get("status"),
-        })
-    rows.sort(key=lambda r: r["unlocked_at"], reverse=True)
-    return jsonify({"rows": rows, "total": unl.get("total", len(rows))})
+    d = _build_spend(force=request.args.get("refresh") == "1")
+    return jsonify({"rows": d["rows"], "total": len(d["rows"])})
 
+
+@app.get("/api/team/profiles")
+@login_required
+def team_profiles():
+    """One card per member: everyone on the team + anyone seen in the spend logs."""
+    d = _build_spend()
+    people = {}
+    try:
+        t = lr_request("GET", "/profile/team")
+    except LRError:
+        t = {}
+    owner = (t.get("owner") or {})
+    people["المالك"] = {"key": "المالك", "email": owner.get("email") or "", "role": "مالك"}
+    for m in t.get("members", []) or []:
+        em = m.get("email") or ""
+        if em:
+            people[em] = {"key": em, "email": em, "role": m.get("team_role") or "member",
+                          "last_login": m.get("last_login")}
+    for e in d["events"]:
+        if e["member"] not in people:
+            people[e["member"]] = {"key": e["member"], "email": e["member"], "role": "—"}
+    for p in people.values():
+        k = p["key"]
+        evs = [e for e in d["events"] if e["member"] == k and e["delta_total"] < 0]
+        p["points_spent"] = -sum(e["delta_total"] for e in evs)
+        p["records"] = sum(1 for r in d["rows"] if r["member"] == k)
+        p["last_spend"] = max((e["created_at"] or "" for e in evs), default="")
+    return jsonify({"profiles": sorted(people.values(), key=lambda p: -p["points_spent"])})
+
+
+@app.get("/api/team/profile")
+@login_required
+def team_profile():
+    key = (request.args.get("member") or "").strip()
+    if not key or len(key) > 200:
+        return jsonify({"detail": "member مطلوب"}), 400
+    d = _build_spend()
+    evs = [e for e in d["events"] if e["member"] == key]
+    recs = [r for r in d["rows"] if r["member"] == key]
+    spent = [e for e in evs if e["delta_total"] < 0]
+    hosts = {}
+    for r in recs:
+        h = _host(r["url"])
+        if h:
+            hosts[h] = hosts.get(h, 0) + 1
+    clients = {r["client"] for r in recs if r["client"] and r["client"] != "—"}
+    dates = sorted(e["created_at"] for e in spent if e["created_at"])
+    return jsonify({
+        "member": key,
+        "summary": {
+            "points_spent": -sum(e["delta_total"] for e in spent),
+            "spend_events": len(spent),
+            "records": len(recs),
+            "clients": len(clients),
+            "first_spend": dates[0] if dates else "",
+            "last_spend": dates[-1] if dates else "",
+        },
+        "top_sites": sorted(hosts.items(), key=lambda x: -x[1])[:15],
+        "events": sorted(evs, key=lambda e: e["created_at"] or "", reverse=True),
+        "records": recs,
+    })
 
 @app.get("/api/team/tasks")
 @login_required

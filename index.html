@@ -103,6 +103,15 @@
   .modal .acts{display:flex;gap:10px;justify-content:flex-start;margin-top:8px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media(max-width:700px){.grid2{grid-template-columns:1fr}}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:10px}
+.pcard{border:1px solid var(--line,#2a3550);border-radius:12px;padding:12px 14px;cursor:pointer;transition:.15s}
+.pcard:hover{border-color:var(--gold,#e8b04b);transform:translateY(-2px)}
+.pname{font-weight:700;font-family:ui-monospace,monospace;word-break:break-all}
+.psub{color:var(--muted,#8a96b0);font-size:12px;margin-top:4px}
+.pnums{display:flex;gap:14px;margin-top:8px}.pnums b{color:var(--gold,#e8b04b);font-size:18px}
+.memlink{color:inherit;text-decoration:underline dotted;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.eye{background:none;border:1px solid var(--line,#2a3550);border-radius:6px;cursor:pointer;padding:2px 7px;margin-inline-start:6px;font-size:14px}
 </style>
 </head>
 <body>
@@ -402,6 +411,8 @@
           <button class="btn" onclick="inviteMember()">إرسال دعوة</button>
         </div>
       </div>
+      <div class="box" id="teamProfiles"><div class="spin">...بحمّل</div></div>
+      <div id="memberProfile"></div>
       <div class="seg" id="teamTab">
         <button class="on" data-t="spend">سجل الصرف (نقطة → عميل)</button>
         <button data-t="activity">النشاط (مين صرف إيه)</button>
@@ -1118,6 +1129,54 @@ function delChannel(id){
 
 /* ---------- team ---------- */
 let teamTab='spend';
+const PW={};
+function pwCell(id,pw){ PW[id]=pw||''; return `<span class="mono" id="${id}">••••••••</span><button class="eye" title="إظهار/إخفاء" onclick="togglePw('${id}')">👁</button>`; }
+function togglePw(id){const el=document.getElementById(id); if(!el) return;
+  if(el.dataset.on==='1'){el.textContent='••••••••';el.dataset.on='0';}
+  else{el.textContent=PW[id]||'—';el.dataset.on='1';}}
+function memLink(k){ if(!k||k==='—') return '—';
+  const label=k==='المالك'?'<span class="pill src">المالك</span>':esc(k);
+  return `<a href="#" class="memlink" data-k="${esc(k)}" onclick="openProfile(this.dataset.k);return false">${label}</a>`; }
+async function loadProfiles(){
+  const box=$('#teamProfiles'); if(!box) return;
+  try{
+    const r=await api('/api/team/profiles'); const ps=r.profiles||[];
+    box.innerHTML=`<h3>بروفايلات الأعضاء <span class="hint">— دوس على أي عضو تشوف كل صرفه وكل اللي فتحه</span></h3>
+      <div class="pcards">${ps.map(p=>`<div class="pcard" data-k="${esc(p.key)}" onclick="openProfile(this.dataset.k)">
+        <div class="pname">${p.key==='المالك'?'المالك':esc(p.key)}</div>
+        <div class="psub">${esc(p.role||'')}${p.key==='المالك'&&p.email?' · '+esc(p.email):''}</div>
+        <div class="pnums"><span><b>${fmt(p.points_spent)}</b> نقطة</span><span><b>${fmt(p.records)}</b> سجل</span></div>
+        <div class="psub">آخر صرف: ${p.last_spend?esc(p.last_spend.replace('T',' ').slice(0,16)):'—'}</div></div>`).join('')}</div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function openProfile(k){
+  const box=$('#memberProfile'); box.innerHTML='<div class="box"><div class="spin">...بحمّل البروفايل</div></div>';
+  box.scrollIntoView({behavior:'smooth',block:'start'});
+  try{
+    const r=await api('/api/team/profile?member='+encodeURIComponent(k)); const s=r.summary||{};
+    const d=x=>x?esc(x.replace('T',' ').slice(0,16)):'—';
+    box.innerHTML=`<div class="box" style="border-color:var(--gold,#e8b04b)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <h3 style="margin:0">بروفايل: ${k==='المالك'?'المالك':esc(k)}</h3>
+        <button class="btn ghost sm" onclick="$('#memberProfile').innerHTML=''">إغلاق ✕</button></div>
+      <div class="row" style="margin:14px 0">
+        ${statHtml2('نقط صرفها',fmt(s.points_spent),'')}
+        ${statHtml2('عمليات صرف',fmt(s.spend_events),'')}
+        ${statHtml2('سجلات فتحها',fmt(s.records),'g')}
+        ${statHtml2('عملاء مختلفين',fmt(s.clients),'')}</div>
+      <div class="hint">أول صرف: ${d(s.first_spend)} · آخر صرف: ${d(s.last_spend)}</div>
+      ${(r.top_sites||[]).length?`<h3 style="margin-top:16px">المواقع اللي اشتغل عليها</h3><div class="chips">${r.top_sites.map(([h,n])=>`<span class="pill">${esc(h)} · ${n}</span>`).join(' ')}</div>`:''}
+      <h3 style="margin-top:16px">كل عمليات الصرف (${(r.events||[]).length})</h3>
+      ${(r.events||[]).length?`<table><thead><tr><th>التاريخ والوقت</th><th>العملية</th><th>النقط</th></tr></thead><tbody>
+        ${r.events.map(e=>`<tr><td class="mono" style="white-space:nowrap">${d(e.created_at)}</td><td>${esc(reasonAr(e.reason))}</td>
+          <td style="color:${(e.delta_total||0)<0?'var(--red)':'var(--green)'}">${e.delta_total||0}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">مفيش صرف</div>'}
+      <h3 style="margin-top:16px">كل السجلات اللي فتحها (${(r.records||[]).length})</h3>
+      ${(r.records||[]).length?`<table><thead><tr><th>التاريخ والوقت</th><th>العميل</th><th>الموقع</th><th>الباسورد</th></tr></thead><tbody>
+        ${r.records.map((x,i)=>`<tr><td class="mono" style="white-space:nowrap">${d(x.unlocked_at)}</td><td class="mono">${esc(x.client)}</td>
+          <td class="mono">${esc(x.url)}</td><td style="white-space:nowrap">${pwCell('ppw'+i,x.password)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">مفيش سجلات</div>'}
+    </div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
 document.addEventListener('click',e=>{
   const b=e.target.closest('#teamTab button'); if(!b)return;
   teamTab=b.dataset.t; document.querySelectorAll('#teamTab button').forEach(x=>x.classList.toggle('on',x===b));
@@ -1147,11 +1206,11 @@ async function loadTeam(){
       <div class="box"><h3>الأعضاء</h3>
       <table><thead><tr><th>الإيميل</th><th>الدور</th><th>آخر دخول</th><th></th></tr></thead>
       <tbody>${rows.join('')}${invRows}</tbody></table></div>`;
-    loadTeamData();
+    loadProfiles(); loadTeamData();
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
 function memberRow(m,owner){
-  const who=esc(m.email||'—')+(owner?' <span class="pill src">المالك</span>':'');
+  const who=(owner?memLink('المالك')+' '+esc(m.email||''):memLink(m.email||'—'));
   const act=owner?'':`<button class="btn ghost sm" onclick="changeRole(${m.id},'${m.team_role==='admin'?'member':'admin'}')">${m.team_role==='admin'?'خلّيه عضو':'خلّيه أدمن'}</button>
     <button class="btn ghost sm" onclick="removeMember(${m.id})">إزالة</button>`;
   return `<tr><td class="mono">${who}</td><td>${esc(owner?'مالك':(m.team_role||'member'))}</td>
@@ -1165,14 +1224,14 @@ async function loadTeamData(){
       const rows=r.rows||[];
       if(!rows.length){ box.innerHTML='<div class="box"><div class="empty">مفيش نقط اتصرفت لسه</div></div>'; return; }
       box.innerHTML=`<div class="box"><h3>سجل الصرف — كل نقطة راحت على أنهي عميل (إجمالي ${fmt(r.total)})</h3>
-        <div class="hint">كل سطر = سجل اتفتح بنقطة. العضو متحدّد من وقت الفتح؛ لو ظهر «—» يبقى الفتح أقدم من سجل الأعضاء.</div>
-        <table><thead><tr><th>التاريخ والوقت</th><th>العضو</th><th>العميل</th><th>الموقع</th><th>قوة الباسورد</th></tr></thead>
-        <tbody>${rows.map(x=>`<tr>
-          <td class="mono">${esc((x.unlocked_at||'').replace('T',' ').slice(0,16))}</td>
-          <td class="mono">${x.member==='المالك'?'<span class="pill src">المالك</span>':esc(x.member)}</td>
+        <div class="hint">كل سطر = سجل اتفتح بنقطة. العضو متحدّد من سجل الرصيد بأقرب وقت للفتح. «المالك» = اتفتح من حسابك الأساسي.</div>
+        <table><thead><tr><th>التاريخ والوقت</th><th>العضو</th><th>العميل</th><th>الموقع</th><th>الباسورد</th></tr></thead>
+        <tbody>${rows.map((x,i)=>`<tr>
+          <td class="mono" style="white-space:nowrap">${esc((x.unlocked_at||'').replace('T',' ').slice(0,16))}</td>
+          <td class="mono">${memLink(x.member)}</td>
           <td class="mono">${esc(x.client)}</td>
           <td class="mono">${esc(x.url)}</td>
-          <td>${strengthBar(x.password_strength)}</td></tr>`).join('')}</tbody></table></div>`;
+          <td style="white-space:nowrap">${pwCell('spw'+i,x.password)}</td></tr>`).join('')}</tbody></table></div>`;
     }else if(teamTab==='activity'){
       const r=await api('/api/team/activity?page=1');
       const items=r.items||[];
