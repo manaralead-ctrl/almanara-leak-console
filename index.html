@@ -602,8 +602,12 @@ document.addEventListener('click',e=>{
   domView=b.dataset.v; document.querySelectorAll('#domView button').forEach(x=>x.classList.toggle('on',x===b));
   if($('#domInput').value.trim()) scanDomain(1);
 });
+function cleanDom(v){ let d=(v||'').trim().toLowerCase();
+  try{ if(/[\/@?#:]/.test(d)){ d=new URL(d.includes('://')?d:'http://'+d).hostname; } }catch(e){}
+  d=d.replace(/^www\./,'').replace(/\.+$/,''); return d; }
 async function scanDomain(page){
-  const d=$('#domInput').value.trim(); if(!d) return;
+  const d=cleanDom($('#domInput').value); if(!d) return;
+  if($('#domInput').value.trim()!==d) $('#domInput').value=d;
   const box=$('#domResult'); box.innerHTML='<div class="spin">...بفحص</div>';
   try{
     lastDomain={domain:d,view:domView,page};

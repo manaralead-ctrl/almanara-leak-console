@@ -162,10 +162,20 @@ DOMAIN_VIEWS = ("employees", "customers", "third_parties")
 def _dom(v):
     """A domain goes into the API path, so it must be a plain hostname:
     anything else (?, /, #, spaces) could add path segments or query
-    parameters such as auto_unlock to the upstream call."""
-    d = (v or "").strip().lower().rstrip(".")
+    parameters such as auto_unlock to the upstream call. We first pull the
+    hostname out of whatever the user pasted (a full URL, with or without
+    scheme/path/query, and a leading www.), then validate that hostname
+    strictly against _DOMAIN_RE before it ever reaches the API path."""
+    from urllib.parse import urlparse
+    d = (v or "").strip().lower()
+    if any(c in d for c in "/@?#:") or "://" in d:
+        parsed = urlparse(d if "://" in d else "//" + d)
+        d = parsed.hostname or ""
+    d = d.strip(".")
+    if d.startswith("www."):
+        d = d[4:]
     if not _DOMAIN_RE.match(d):
-        raise LRError(400, {"detail": "صيغة الدومين غير صحيحة (مثال: example.com)"})
+        raise LRError(400, {"detail": "صيغة الدومين غير صحيحة (مثال: example.com أو https://example.com)"})
     return d
 
 
