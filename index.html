@@ -263,6 +263,8 @@
           <button data-v="combolist">كومبوليست</button>
           <button data-v="urls">روابط</button>
           <button data-v="subdomains">سبدومينات</button>
+          <button data-v="raw">خام (raw)</button>
+          <button data-v="darkweb">دارك ويب</button>
         </div>
       </div>
       <div id="domResult"></div>
@@ -622,6 +624,19 @@ async function scanDomain(page){
       body=leakTable('سجلات ('+domView+')',res.leaks||{},btn)+pager('scanDomain',page,(res.leaks||{}).total,20);
     }else if(domView==='combolist'){
       body=comboTable('كومبوليست الدومين',res.leaks||{})+pager('scanDomain',page,(res.leaks||{}).total,20);
+    }else if(domView==='raw'){
+      const raws=res.raw_items||[];
+      body=`<div class="box"><h3>🗄️ ملفات خام${res.raw_total!=null?' ('+fmt(raws.length)+(res.raw_total>raws.length?' من '+fmt(res.raw_total):'')+')':''}</h3>
+        <div class="hint">بيانات من تسريبات قواعد بيانات فيها الدومين — ممكن فيها إيميلات/أسماء/عناوين/أرقام.</div>
+        ${raws.length?raws.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.file)}</b> <span class="pill">${esc(x.category)}</span>${x.ingested_at?` <span class="hint" style="font-size:11px">${esc((x.ingested_at).slice(0,10))}</span>`:''}
+            ${(!x.snippet&&x.container_id!=null&&x.seq!=null)?`<button class="btn sm" onclick='rawUnlock(${JSON.stringify(x.container_id)},${JSON.stringify(x.entry_path)},${JSON.stringify(x.seq)},"domain")'>🔓 افتح (نقطة)</button>`:''}</div>
+          ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">مقفول — دوس «افتح» تشوف محتوى البلوك (نقطة واحدة).</div>'}</div>`).join(''):'<div class="empty">مفيش نتايج خام للدومين.</div>'}</div>`;
+    }else if(domView==='darkweb'){
+      const dws=res.darkweb_items||[];
+      body=`<div class="box"><h3>🌐 دارك ويب${res.darkweb_total!=null?' ('+fmt(res.darkweb_total)+')':''}</h3>
+        ${dws.length?dws.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.source)}</b>${x.date?` <span class="hint" style="font-size:11px">${esc(String(x.date).slice(0,10))}</span>`:''}</div>
+          ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">الدومين اتذكر في المنشور.</div>'}
+          ${x.hidden_lines?`<div class="hint" style="font-size:11px">🔒 اتخفى ${fmt(x.hidden_lines)} سطر فيهم بيانات ناس تانية.</div>`:''}</div>`).join(''):'<div class="empty">مفيش منشورات دارك ويب للدومين.</div>'}</div>`;
     }else{
       body=listTable(domView==='urls'?'روابط مكشوفة':'سبدومينات',res.list||{})+pager('scanDomain',page,(res.list||{}).total,20);
     }
@@ -1290,7 +1305,7 @@ async function rawUnlock(cid, ep, seq, ctx){
   $('#ruGo').onclick=async()=>{
     $('#ruGo').disabled=true; $('#ruGo').textContent='...بفتح';
     try{ await api('/api/raw/unlock-part',{method:'POST',body:JSON.stringify({container_id:cid,entry_path:ep,seq:seq,confirm:true})});
-      closeModal(); toast('تم فتح البلوك ✓',true); if(ctx==='phone'){reloadPhone();}else{reloadClient();}
+      closeModal(); toast('تم فتح البلوك ✓',true); if(ctx==='phone'){reloadPhone();}else if(ctx==='domain'){scanDomain(lastDomain?lastDomain.page:1);}else{reloadClient();}
     }catch(e){ toast(e.message); $('#ruGo').disabled=false; $('#ruGo').textContent='تأكيد وفتح'; }
   };
 }

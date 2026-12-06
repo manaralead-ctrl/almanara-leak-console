@@ -228,6 +228,46 @@ def domain(domain):
             "GET", f"/search/combolist/domain/{domain}",
             params={"page": page, "page_size": size},
         )
+    elif view == "raw":
+        try:
+            out["raw_total"] = lr_request("POST", "/search/raw/count",
+                                          json_body={"q": domain}).get("total", 0)
+        except LRError:
+            out["raw_total"] = None
+        rw = lr_request("POST", "/search/raw",
+                        params={"page_size": 25}, json_body={"q": domain})
+        out["raw_items"] = [{
+            "file": it.get("original_file_name") or it.get("display_name")
+                    or it.get("entry_name") or "—",
+            "category": it.get("category") or "—",
+            "snippet": it.get("snippet") or "",
+            "unlocked": it.get("already_unlocked"),
+            "ingested_at": it.get("ingested_at"),
+            "container_id": it.get("container_id"),
+            "entry_path": it.get("entry_path"),
+            "seq": it.get("seq")} for it in (rw.get("items", []) or [])]
+    elif view == "darkweb":
+        dw = lr_request("POST", "/search/dark-web",
+                        params={"page": 1, "page_size": 15},
+                        json_body={"query": domain})
+        out["darkweb_total"] = dw.get("total", 0)
+        items = []
+        for it in dw.get("items", []) or []:
+            content = it.get("content") or ""
+            matched, total = [], 0
+            for line in content.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                total += 1
+                if domain.lower() in line.lower():
+                    matched.append(line)
+            items.append({
+                "source": it.get("source") or it.get("channel") or it.get("title") or "—",
+                "date": it.get("date") or it.get("published_at") or it.get("created_at"),
+                "snippet": "\n".join(matched[:20]) if matched else content[:400],
+                "hidden_lines": max(total - len(matched[:20]), 0) if matched else 0})
+        out["darkweb_items"] = items
     return jsonify(out)
 
 
