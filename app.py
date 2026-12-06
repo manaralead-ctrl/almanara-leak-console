@@ -509,6 +509,101 @@ def _run_bulk_job(job_id, emails):
             j["status"] = "done"
 
 
+@app.post("/api/phone-check")
+@login_required
+def phone_check():
+    """Search a phone number. LeakRadar has no phone field, so a number can
+    only be found inside raw database dumps and dark-web posts (never in the
+    stealer/combolist credential datasets). Exact-match raw search cuts the
+    substring noise. Reads only; spends no points."""
+    data = request.get_json(silent=True) or {}
+    raw_in = (data.get("value") or data.get("phone") or "").strip()
+    digits = re.sub(r"[^0-9+]", "", raw_in)
+    core = digits.lstrip("+")
+    if len(core) < 7:
+        return jsonify({"detail": "اكتب رقم صحيح (7 أرقام على الأقل)"}), 400
+    out = {"phone": raw_in, "raw_total": 0, "darkweb_total": 0,
+           "raw_items": [], "darkweb_items": [], "user_stealer": [],
+           "user_combolist": [], "errors": []}
+    # number used as a username in stealer logs
+    try:
+        st = lr_request("POST", "/search/email",
+                        params={"page": 1, "page_size": 30},
+                        json_body={"email": core, "is_email": False})
+        out["stealer_total"] = st.get("total", 0)
+        for it in st.get("items", []) or []:
+            out["user_stealer"].append({
+                "url": it.get("url") or "—", "username": it.get("username") or "—",
+                "password": it.get("password") or "",
+                "password_strength": it.get("password_strength"),
+                "added_at": it.get("added_at")})
+    except LRError:
+        out["errors"].append("stealer")
+    # number used as a username in combolists
+    try:
+        cl = lr_request("POST", "/search/combolist/username",
+                        params={"page": 1, "page_size": 20},
+                        json_body={"username": core})
+        out["combolist_total"] = cl.get("total", 0)
+        for it in cl.get("items", []) or []:
+            src = it.get("source") or {}
+            out["user_combolist"].append({
+                "username": it.get("username") or it.get("username_masked") or "—",
+                "password": it.get("password") or "",
+                "password_strength": it.get("password_strength"),
+                "unlocked": it.get("unlocked"),
+                "source": src.get("file_name") or "—"})
+    except LRError:
+        out["errors"].append("combolist")
+    try:
+        out["raw_total"] = lr_request("POST", "/search/raw/count",
+                                      json_body={"q": core, "q_exact": True}).get("total", 0)
+    except LRError:
+        out["errors"].append("raw_count")
+    try:
+        rw = lr_request("POST", "/search/raw",
+                        params={"page_size": 25},
+                        json_body={"q": core, "q_exact": True})
+        for it in rw.get("items", []) or []:
+            out["raw_items"].append({
+                "file": it.get("original_file_name") or it.get("display_name")
+                        or it.get("entry_name") or "—",
+                "category": it.get("category") or "—",
+                "snippet": it.get("snippet") or "",
+                "unlocked": it.get("already_unlocked"),
+                "ingested_at": it.get("ingested_at"),
+                "container_id": it.get("container_id"),
+                "entry_path": it.get("entry_path"),
+                "seq": it.get("seq")})
+    except LRError:
+        out["errors"].append("raw")
+    try:
+        dw = lr_request("POST", "/search/dark-web",
+                        params={"page": 1, "page_size": 10},
+                        json_body={"query": core})
+        out["darkweb_total"] = dw.get("total", 0)
+        for it in dw.get("items", []) or []:
+            content = it.get("content") or ""
+            matched, total = [], 0
+            for line in content.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                total += 1
+                if core in re.sub(r"[^0-9]", "", line):
+                    matched.append(line)
+            out["darkweb_items"].append({
+                "source": it.get("source") or it.get("channel") or it.get("title") or "—",
+                "date": it.get("date") or it.get("published_at") or it.get("created_at"),
+                "snippet": "\n".join(matched[:20]),
+                "hidden_lines": max(total - len(matched[:20]), 0)})
+    except LRError:
+        out["errors"].append("darkweb")
+    out["exposed"] = bool(out["raw_total"] or out["darkweb_total"]
+                          or out.get("stealer_total") or out.get("combolist_total"))
+    return jsonify(out)
+
+
 @app.post("/api/bulk-check/start")
 @login_required
 def bulk_start():

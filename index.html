@@ -146,6 +146,7 @@
     <button data-tab="enrich" onclick="go('enrich')">🔎 بحث شامل</button>
     <button data-tab="bulk" onclick="go('bulk')">📋 فحص جماعي</button>
     <button data-tab="client" onclick="go('client')">🛡️ فحص العميل</button>
+    <button data-tab="phone" onclick="go('phone')">📞 فحص بالرقم</button>
     <div class="seclabel">بحث</div>
     <button data-tab="email" onclick="go('email')">✉️ إيميل / رقم</button>
     <button data-tab="domain" onclick="go('domain')">🌐 دومين</button>
@@ -215,6 +216,19 @@
         <div class="hint">خدمة مجانية لعملائك اللي طلبوها — بتوريه بياناته هو عشان يحمي حساباته.</div>
       </div>
       <div id="clResult"></div>
+    </section>
+
+    <section data-pane="phone" class="hidden">
+      <h1>فحص بالرقم</h1>
+      <p class="sub">اكتب رقم التليفون، يدوّرلك عليه في الملفات الخام (قواعد البيانات) والدارك ويب.</p>
+      <div class="box">
+        <div class="inline">
+          <div style="flex:1"><label>رقم التليفون</label><input type="text" id="phInput" placeholder="201012345678 أو 01012345678" dir="ltr" onkeydown="if(event.key==='Enter')phoneCheck()"></div>
+          <button class="btn" onclick="phoneCheck()">افحص</button>
+        </div>
+        <div class="hint">⚠️ LeakRadar مفيهوش خانة رسمية للتليفون — الرقم بيتدور جوه الملفات الخام والدارك ويب بس، مش في قاعدة الباسوردات. بنستخدم تطابق دقيق يقلّل النتايج الغلط، بس راجع النتيجة بنفسك.</div>
+      </div>
+      <div id="phResult"></div>
     </section>
 
     <section data-pane="email" class="hidden">
@@ -1171,6 +1185,48 @@ function delChannel(id){
 
 /* ---------- team ---------- */
 let teamTab='spend';
+let lastPhone=null;
+async function phoneCheck(){
+  const ph=($('#phInput').value||'').trim();
+  const box=$('#phResult');
+  if(!ph){ box.innerHTML='<div class="msg err">اكتب رقم</div>'; return; }
+  box.innerHTML='<div class="box"><div class="spin">...بفحص</div></div>';
+  try{
+    const r=await api('/api/phone-check',{method:'POST',body:JSON.stringify({value:ph})});
+    lastPhone=r;
+    const badge=r.exposed?'<span class="pill" style="background:#5b1a1a;color:#ffb4b4">⚠️ ظاهر في تسريبات</span>':'<span class="pill" style="background:#17402a;color:#7ee0a6">✓ مش ظاهر</span>';
+    box.innerHTML=`<div class="box">
+      <h3 style="margin:0">${esc(ph)} ${badge}</h3>
+      <div class="row" style="margin:14px 0">
+        ${statHtml2('ملفات خام (raw)',fmt(r.raw_total||0),(r.raw_total?'':'g'))}
+        ${statHtml2('دارك ويب',fmt(r.darkweb_total||0),(r.darkweb_total?'':'g'))}
+        ${statHtml2('كـ اسم دخول (سرقة)',fmt(r.stealer_total||0),(r.stealer_total?'':'g'))}
+        ${statHtml2('كـ اسم دخول (كومبو)',fmt(r.combolist_total||0),(r.combolist_total?'':'g'))}</div>
+      ${(r.user_stealer&&r.user_stealer.length)?`<h3 style="margin-top:16px">🔐 الرقم كاسم دخول — سجلات سرقة (${r.user_stealer.length})</h3>
+        <table><thead><tr><th>الموقع</th><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>التاريخ</th></tr></thead><tbody>
+        ${r.user_stealer.map((x,i)=>`<tr><td class="mono">${urlLink(x.url)}</td><td class="mono">${ell(x.username)}${cBtn(x.username)}</td>
+          <td style="white-space:nowrap">${pwCell('phs'+i,x.password)}</td><td>${strengthBar(x.password_strength)}</td>
+          <td class="mono">${x.added_at?esc((x.added_at).slice(0,10)):'—'}</td></tr>`).join('')}</tbody></table>`:''}
+      ${(r.user_combolist&&r.user_combolist.length)?`<h3 style="margin-top:16px">📋 الرقم كاسم دخول — كومبوليست (${r.user_combolist.length})</h3>
+        <table><thead><tr><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>المصدر</th></tr></thead><tbody>
+        ${r.user_combolist.map(x=>`<tr><td class="mono">${ell(x.username)}${cBtn(x.username)}</td>
+          <td class="mono">${x.unlocked&&x.password?esc(x.password)+cBtn(x.password):'<span class="pill lock">مقفول</span>'}</td>
+          <td>${strengthBar(x.password_strength)}</td><td class="mono">${ell(x.source)}</td></tr>`).join('')}</tbody></table>`:''}
+      ${(r.raw_items&&r.raw_items.length)?`<h3 style="margin-top:16px">🗄️ ملفات خام (${r.raw_items.length}${r.raw_total>r.raw_items.length?' من '+fmt(r.raw_total):''})</h3>
+        <div class="hint">بيانات من تسريبات قواعد بيانات — ممكن فيها اسم/عنوان/تليفون/أوردرات.</div>
+        ${r.raw_items.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.file)}</b> <span class="pill">${esc(x.category)}</span>${x.ingested_at?` <span class="hint" style="font-size:11px">${esc((x.ingested_at).slice(0,10))}</span>`:''}
+            ${(!x.snippet&&x.container_id!=null&&x.seq!=null)?`<button class="btn sm" onclick='rawUnlock(${JSON.stringify(x.container_id)},${JSON.stringify(x.entry_path)},${JSON.stringify(x.seq)},"phone")'>🔓 افتح (نقطة)</button>`:''}</div>
+          ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">مقفول — دوس «افتح» تشوف محتوى البلوك ده (بيتصرف نقطة واحدة).</div>'}</div>`).join('')}`:''}
+      ${(r.darkweb_items&&r.darkweb_items.length)?`<h3 style="margin-top:18px">🌐 دارك ويب (${r.darkweb_items.length})</h3>
+        ${r.darkweb_items.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.source)}</b>${x.date?` <span class="hint" style="font-size:11px">${esc(String(x.date).slice(0,10))}</span>`:''}</div>
+          ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">الرقم اتذكر في المنشور من غير سطر واضح.</div>'}
+          ${x.hidden_lines?`<div class="hint" style="font-size:11px">🔒 اتخفى ${fmt(x.hidden_lines)} سطر فيهم بيانات ناس تانية — مش بنعرضها.</div>`:''}</div>`).join('')}`:''}
+      ${(!(r.raw_items||[]).length&&!(r.darkweb_items||[]).length&&!(r.user_stealer||[]).length&&!(r.user_combolist||[]).length)?'<div class="empty" style="margin-top:12px">مفيش أي ظهور للرقم ده. ✓</div>':''}
+      ${(r.errors&&r.errors.length)?`<div class="hint" style="color:var(--gold)">تعذّر فحص: ${r.errors.join('، ')}</div>`:''}
+    </div>`;
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function reloadPhone(){ if(lastPhone&&lastPhone.phone){ $('#phInput').value=lastPhone.phone; phoneCheck(); } }
 let lastClient=null;
 async function clientCheck(){
   const email=($('#clInput').value||'').trim().toLowerCase();
@@ -1223,7 +1279,7 @@ async function clientCheck(){
     </div>`;
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
-async function rawUnlock(cid, ep, seq){
+async function rawUnlock(cid, ep, seq, ctx){
   const host=$('#modalHost');
   host.innerHTML=`<div class="overlay"><div class="modal">
     <h3>🔓 فتح بلوك خام</h3>
@@ -1234,7 +1290,7 @@ async function rawUnlock(cid, ep, seq){
   $('#ruGo').onclick=async()=>{
     $('#ruGo').disabled=true; $('#ruGo').textContent='...بفتح';
     try{ await api('/api/raw/unlock-part',{method:'POST',body:JSON.stringify({container_id:cid,entry_path:ep,seq:seq,confirm:true})});
-      closeModal(); toast('تم فتح البلوك ✓',true); reloadClient();
+      closeModal(); toast('تم فتح البلوك ✓',true); if(ctx==='phone'){reloadPhone();}else{reloadClient();}
     }catch(e){ toast(e.message); $('#ruGo').disabled=false; $('#ruGo').textContent='تأكيد وفتح'; }
   };
 }
