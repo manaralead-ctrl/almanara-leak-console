@@ -810,6 +810,7 @@ async function previewUnlock(kind, extra){
         <button class="btn" id="unlockGo">تأكيد وفتح</button>
         <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
     $('#unlockGo').onclick=()=>doUnlock(kind, extra);
+    window.__unlockAfter=(extra&&extra._after)||null;
     if(!locked){ $('#unlockGo').disabled=true; $('#unlockMax').disabled=true; }
   }catch(e){ host.innerHTML=''; toast(e.message); }
 }
@@ -819,8 +820,9 @@ async function doUnlock(kind, extra){
   $('#unlockGo').disabled=true; $('#unlockGo').textContent='...بفتح';
   try{
     await api('/api/unlock',{method:'POST',body:JSON.stringify({kind,confirm:true,max,...extra})});
-    closeModal(); toast('تم الفتح. شوف تبويب «السجلات المفتوحة»', true);
-    if(kind==='email'&&lastEmail) scanEmail(lastEmail.page);
+    closeModal(); toast('تم الفتح ✓', true);
+    if(window.__unlockAfter&&typeof window[window.__unlockAfter]==='function'){ window[window.__unlockAfter](); }
+    else if(kind==='email'&&lastEmail) scanEmail(lastEmail.page);
     else if(kind==='domain'&&lastDomain) scanDomain(lastDomain.page);
     else if(kind==='advanced'&&lastAdv) scanAdvanced(lastAdv.page);
   }catch(e){ toast(e.message); $('#unlockGo').disabled=false; $('#unlockGo').textContent='تأكيد وفتح'; }
@@ -1192,12 +1194,12 @@ async function clientCheck(){
         ${statHtml2('باسوردات ضعيفة',fmt(r.weak||0),(r.weak?'':'g'))}</div>
       ${r.phones&&r.phones.length?`<div class="hint" style="color:var(--gold2)">⚠ أرقام (تخمين غير مؤكد — مش من خانة رسمية، راجعها قبل ما تعتمد عليها): <b class="mono">${r.phones.map(esc).join('، ')}</b></div>`:''}
       ${r.latest_seen?`<div class="hint">آخر ظهور: ${esc((r.latest_seen||'').replace('T',' ').slice(0,16))}</div>`:''}
-      ${recs.length?`<h3 style="margin-top:16px">🔐 سجلات السرقة (${recs.length})</h3><table><thead><tr><th>الموقع</th><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>التاريخ</th></tr></thead><tbody>
+      ${recs.length?`<h3 style="margin-top:16px">🔐 سجلات السرقة (${recs.length}) ${r.stealer_locked?`<button class="btn sm" onclick="previewUnlock('email',{value:lastClient.email,is_email:true,_after:'reloadClient'})">🔓 افتح الباسوردات المقفولة (${fmt(r.stealer_locked)})</button>`:''}</h3><table><thead><tr><th>الموقع</th><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>التاريخ</th></tr></thead><tbody>
         ${recs.map((x,i)=>`<tr><td class="mono">${esc(x.url)}</td><td class="mono">${esc(x.username)}${cBtn(x.username)}</td>
           <td style="white-space:nowrap">${pwCell('clpw'+i,x.password)}</td>
           <td>${strengthBar(x.password_strength)}</td>
           <td class="mono" style="white-space:nowrap">${x.added_at?esc((x.added_at).replace('T',' ').slice(0,10)):'—'}</td></tr>`).join('')}</tbody></table>`:''}
-      ${(r.combolist_items&&r.combolist_items.length)?`<h3 style="margin-top:18px">📋 كومبوليست (${r.combolist_items.length}${r.combolist_total>r.combolist_items.length?' من '+fmt(r.combolist_total):''})</h3>
+      ${(r.combolist_items&&r.combolist_items.length)?`<h3 style="margin-top:18px">📋 كومبوليست (${r.combolist_items.length}${r.combolist_total>r.combolist_items.length?' من '+fmt(r.combolist_total):''}) ${r.combolist_locked?`<button class="btn sm" onclick="comboUnlockClient(${r.combolist_locked})">🔓 افتح الكومبوليست (${fmt(r.combolist_locked)})</button>`:''}</h3>
         <table><thead><tr><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>المصدر</th><th>التاريخ</th></tr></thead><tbody>
         ${r.combolist_items.map(x=>`<tr><td class="mono">${esc(x.username)}${cBtn(x.username)}</td>
           <td class="mono">${x.unlocked&&x.password?esc(x.password)+cBtn(x.password):'<span class="pill lock">مقفول</span>'}</td>
@@ -1205,8 +1207,9 @@ async function clientCheck(){
           <td class="mono" style="white-space:nowrap">${x.added_at?esc((x.added_at).replace('T',' ').slice(0,10)):'—'}</td></tr>`).join('')}</tbody></table>`:''}
       ${(r.raw_items&&r.raw_items.length)?`<h3 style="margin-top:18px">🗄️ ملفات خام (${r.raw_items.length}${r.raw_total>r.raw_items.length?' من '+fmt(r.raw_total):''})</h3>
         <div class="hint">دي بيانات من تسريبات قواعد بيانات (مش باسوردات بالضرورة) — ممكن فيها اسم/عنوان/تليفون/أوردرات.</div>
-        ${r.raw_items.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.file)}</b> <span class="pill">${esc(x.category)}</span>${x.ingested_at?` <span class="hint" style="font-size:11px">${esc((x.ingested_at).slice(0,10))}</span>`:''}</div>
-          ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">مقفول — محتاج فتح عشان تشوف التفاصيل</div>'}</div>`).join('')}`:''}
+        ${r.raw_items.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.file)}</b> <span class="pill">${esc(x.category)}</span>${x.ingested_at?` <span class="hint" style="font-size:11px">${esc((x.ingested_at).slice(0,10))}</span>`:''}
+            ${(!x.snippet&&x.container_id!=null&&x.seq!=null)?`<button class="btn sm" onclick='rawUnlock(${JSON.stringify(x.container_id)},${JSON.stringify(x.entry_path)},${JSON.stringify(x.seq)})'>🔓 افتح (نقطة)</button>`:''}</div>
+          ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">مقفول — دوس «افتح» تشوف محتوى البلوك ده (بيتصرف نقطة واحدة).</div>'}</div>`).join('')}`:''}
       ${(r.darkweb_items&&r.darkweb_items.length)?`<h3 style="margin-top:18px">🌐 دارك ويب (${r.darkweb_items.length})</h3>
         ${r.darkweb_items.map(x=>`<div class="rawcard"><div class="rawhead"><b>${esc(x.source)}</b>${x.date?` <span class="hint" style="font-size:11px">${esc(String(x.date).slice(0,10))}</span>`:''}</div>
           ${x.snippet?`<pre class="rawsnip">${esc(x.snippet)}</pre>`:'<div class="hint">الإيميل اتذكر في المنشور من غير سطر واضح.</div>'}
@@ -1215,6 +1218,39 @@ async function clientCheck(){
       ${(r.errors&&r.errors.length)?`<div class="hint" style="color:var(--gold)">تعذّر فحص: ${r.errors.join('، ')}</div>`:''}
     </div>`;
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+async function rawUnlock(cid, ep, seq){
+  const host=$('#modalHost');
+  host.innerHTML=`<div class="overlay"><div class="modal">
+    <h3>🔓 فتح بلوك خام</h3>
+    <div class="cost">هيتفتح البلوك ده بس (مش الملف كله) — بيتصرف <b>نقطة واحدة</b> لو مقفول.</div>
+    <div class="acts" style="margin-top:16px">
+      <button class="btn" id="ruGo">تأكيد وفتح</button>
+      <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#ruGo').onclick=async()=>{
+    $('#ruGo').disabled=true; $('#ruGo').textContent='...بفتح';
+    try{ await api('/api/raw/unlock-part',{method:'POST',body:JSON.stringify({container_id:cid,entry_path:ep,seq:seq,confirm:true})});
+      closeModal(); toast('تم فتح البلوك ✓',true); reloadClient();
+    }catch(e){ toast(e.message); $('#ruGo').disabled=false; $('#ruGo').textContent='تأكيد وفتح'; }
+  };
+}
+function reloadClient(){ if(lastClient&&lastClient.email){ $('#clInput').value=lastClient.email; clientCheck(); } }
+async function comboUnlockClient(locked){
+  const host=$('#modalHost'); const email=lastClient&&lastClient.email;
+  if(!email) return;
+  host.innerHTML=`<div class="overlay"><div class="modal">
+    <h3>🔓 فتح كومبوليست</h3>
+    <div class="cost">مقفول في الصفحة دي: <b>${fmt(locked)}</b> سطر<br>كل سطر مقفول جديد = نقطة واحدة</div>
+    <div class="hint">هيفتح الأسطر المقفولة للإيميل ده. مش هيتصرف على سطر مفتوح قبل كده.</div>
+    <div class="acts" style="margin-top:16px">
+      <button class="btn" id="cuGo">تأكيد وفتح</button>
+      <button class="btn ghost" onclick="closeModal()">إلغاء</button></div></div></div>`;
+  $('#cuGo').onclick=async()=>{
+    $('#cuGo').disabled=true; $('#cuGo').textContent='...بفتح';
+    try{ await api('/api/combolist/unlock',{method:'POST',body:JSON.stringify({value:email,mode:'email',confirm:true})});
+      closeModal(); toast('تم الفتح ✓',true); reloadClient();
+    }catch(e){ toast(e.message); $('#cuGo').disabled=false; $('#cuGo').textContent='تأكيد وفتح'; }
+  };
 }
 function clientReport(){
   if(!lastClient) return;

@@ -652,6 +652,7 @@ def client_check():
                         params={"page": 1, "page_size": 100},
                         json_body={"email": email})
         out["stealer_total"] = st.get("total", 0)
+        out["stealer_locked"] = max(st.get("total", 0) - st.get("total_unlocked", 0), 0)
         for it in st.get("items", []) or []:
             ps = it.get("password_strength")
             if (ps or 9) < 4:
@@ -672,6 +673,7 @@ def client_check():
                         params={"page": 1, "page_size": 20},
                         json_body={"email": email})
         out["combolist_total"] = cl.get("total", 0)
+        out["combolist_locked"] = max(cl.get("total", 0) - cl.get("total_unlocked", 0), 0)
         for it in cl.get("items", []) or []:
             src = it.get("source") or {}
             out["combolist_items"].append({
@@ -703,7 +705,10 @@ def client_check():
                 "category": it.get("category") or "—",
                 "snippet": snip or "",
                 "unlocked": it.get("already_unlocked"),
-                "ingested_at": it.get("ingested_at")})
+                "ingested_at": it.get("ingested_at"),
+                "container_id": it.get("container_id"),
+                "entry_path": it.get("entry_path"),
+                "seq": it.get("seq")})
     except LRError:
         out["errors"].append("raw")
 
@@ -1362,6 +1367,30 @@ def team_remove(member_id):
     if not data.get("confirm"):
         return jsonify({"detail": "محتاج تأكيد"}), 400
     return jsonify(lr_request("DELETE", f"/profile/team/members/{member_id}") or {"ok": True})
+
+
+@app.post("/api/raw/unlock-part")
+@login_required
+def raw_unlock_part():
+    """Unlock ONE raw block (not the whole file) via auto_unlock — costs ~1
+    point for a newly unlocked block. Requires confirm=true."""
+    data = request.get_json(silent=True) or {}
+    if not data.get("confirm"):
+        return jsonify({"detail": "محتاج تأكيد"}), 400
+    cid = data.get("container_id")
+    ep = data.get("entry_path")
+    seq = data.get("seq")
+    if cid is None or not ep or seq is None:
+        return jsonify({"detail": "بيانات البلوك ناقصة"}), 400
+    try:
+        res = lr_request("GET", "/search/raw/part",
+                         params={"container_id": cid, "entry_path": ep,
+                                 "seq": seq, "auto_unlock": True,
+                                 "trim_overlap": True})
+    except LRError as e:
+        return jsonify(e.payload if isinstance(e.payload, dict) else {"detail": str(e.payload)}), e.status
+    content = res.get("content") or res.get("text") or ""
+    return jsonify({"content": content, "unlocked": res.get("unlocked", True)})
 
 
 @app.post("/api/raw/download")
