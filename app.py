@@ -625,17 +625,28 @@ def bulk_check():
 @app.post("/api/client-check")
 @login_required
 def client_check():
-    """One email -> everything needed to brief a client on a call:
-    the exposed stealer-log records (with the plaintext the client already
-    owns), how many combolist/raw/dark-web hits, and phone-like numbers found
-    beside this email in dark-web posts. For the client's own account, with
-    their consent. Reads only; spends no points."""
+    """One email -> the full exposure picture across every dataset, in detail
+    (like the website): stealer-log records, combolist entries, raw leak blocks
+    with their snippets, and dark-web mentions. For the client's own account,
+    with their consent. Reads only; spends no points."""
     data = request.get_json(silent=True) or {}
     email = (data.get("value") or data.get("email") or "").strip().lower()
     if not email or "@" not in email:
         return jsonify({"detail": "اكتب إيميل العميل"}), 400
-    out = {"email": email, "records": [], "combolist_total": 0, "raw_total": 0,
+    out = {"email": email, "records": [], "combolist_items": [], "raw_items": [],
+           "darkweb_items": [], "combolist_total": 0, "raw_total": 0,
            "darkweb_total": 0, "phones": [], "weak": 0, "latest_seen": None, "errors": []}
+    phones, local = set(), email.split("@")[0]
+
+    def _grab_phones(text):
+        if not text:
+            return
+        for seg in str(text).replace(email, "\n" + email + "\n").splitlines():
+            if email in seg or (len(local) >= 4 and local in seg):
+                for ph in _extract_phones(seg):
+                    phones.add(ph)
+
+    # 1) stealer logs (full records, with the plaintext)
     try:
         st = lr_request("POST", "/search/email",
                         params={"page": 1, "page_size": 100},
@@ -654,31 +665,76 @@ def client_check():
                 "added_at": it.get("added_at")})
     except LRError:
         out["errors"].append("stealer")
+
+    # 2) combolist entries (masked until unlocked, with source)
     try:
-        out["combolist_total"] = lr_request("POST", "/search/combolist/email",
-                                            params={"page": 1, "page_size": 1},
-                                            json_body={"email": email}).get("total", 0)
+        cl = lr_request("POST", "/search/combolist/email",
+                        params={"page": 1, "page_size": 20},
+                        json_body={"email": email})
+        out["combolist_total"] = cl.get("total", 0)
+        for it in cl.get("items", []) or []:
+            src = it.get("source") or {}
+            out["combolist_items"].append({
+                "username": it.get("username") or it.get("username_masked") or "—",
+                "password": it.get("password") or "",
+                "password_strength": it.get("password_strength"),
+                "unlocked": it.get("unlocked"),
+                "source": src.get("file_name") or "—",
+                "added_at": it.get("added_at")})
     except LRError:
         out["errors"].append("combolist")
+
+    # 3) raw leak blocks (file, category, snippet) + count
     try:
         out["raw_total"] = lr_request("POST", "/search/raw/count",
                                       json_body={"q": email}).get("total", 0)
     except LRError:
+        out["errors"].append("raw_count")
+    try:
+        rw = lr_request("POST", "/search/raw",
+                        params={"page_size": 25}, json_body={"q": email})
+        for it in rw.get("items", []) or []:
+            snip = it.get("snippet")
+            _grab_phones(snip)
+            out["raw_items"].append({
+                "file": it.get("original_file_name") or it.get("display_name")
+                        or it.get("entry_name") or "—",
+                "entry": it.get("entry_name") or "—",
+                "category": it.get("category") or "—",
+                "snippet": snip or "",
+                "unlocked": it.get("already_unlocked"),
+                "ingested_at": it.get("ingested_at")})
+    except LRError:
         out["errors"].append("raw")
+
+    # 4) dark-web mentions (source, snippet)
     try:
         dw = lr_request("POST", "/search/dark-web",
                         params={"page": 1, "page_size": 10},
                         json_body={"query": email})
         out["darkweb_total"] = dw.get("total", 0)
-        phones, local = set(), email.split("@")[0]
         for it in dw.get("items", []) or []:
-            for line in (it.get("content") or "").splitlines():
-                if email in line or (len(local) >= 4 and local in line):
-                    for ph in _extract_phones(line):
-                        phones.add(ph)
-        out["phones"] = sorted(phones)[:5]
+            content = it.get("content") or ""
+            _grab_phones(content)
+            # show only the lines that mention THIS client — never dump other
+            # victims' credentials that share the same post.
+            matched, total = [], 0
+            for line in content.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                total += 1
+                if email in line.lower() or (len(local) >= 4 and local in line.lower()):
+                    matched.append(line)
+            out["darkweb_items"].append({
+                "source": it.get("source") or it.get("channel") or it.get("title") or "—",
+                "date": it.get("date") or it.get("published_at") or it.get("created_at"),
+                "snippet": "\n".join(matched[:20]),
+                "hidden_lines": max(total - len(matched[:20]), 0)})
     except LRError:
         out["errors"].append("darkweb")
+
+    out["phones"] = sorted(phones)[:8]
     out["exposed"] = bool(out.get("stealer_total") or out["combolist_total"]
                           or out["raw_total"] or out["darkweb_total"])
     return jsonify(out)
