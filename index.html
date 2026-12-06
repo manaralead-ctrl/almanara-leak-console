@@ -70,6 +70,7 @@
   th{color:var(--muted);font-weight:500;font-size:13px}
   td.mono{font-family:ui-monospace,monospace;direction:ltr;text-align:left;font-size:13px;white-space:nowrap}
   .trunc{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ellip{display:inline-block;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
   .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:12px;background:var(--chip)}
   .pill.lock{color:var(--muted)} .pill.open{color:var(--green)}
   .pill.src{color:var(--purple);background:rgba(154,123,212,.12)}
@@ -534,7 +535,7 @@ function leakRow(it){
   const user = it.username || it.username_masked || '—';
   const pass = it.unlocked ? (it.password||'—') : '••••••';
   const st = it.unlocked ? '<span class="pill open">مفتوح</span>' : '<span class="pill lock">مقفول</span>';
-  return `<tr><td class="mono trunc" title="${esc(it.url||'')}">${esc(it.url||'—')}</td><td class="mono">${esc(user)}${cBtn(user)}</td>
+  return `<tr><td class="mono">${ell(it.url)}</td><td class="mono">${ell(user)}${cBtn(user)}</td>
     <td class="mono">${esc(pass)}${cBtn(pass)}</td><td>${strengthBar(it.password_strength)}</td><td>${st}</td></tr>`;
 }
 function leakTable(title, data, unlockBtn){
@@ -979,7 +980,7 @@ async function loadUnlocked(page){
     box.innerHTML=`<div class="box"><h3>السجلات المفتوحة — ${fmt(res.total_unlocked||res.total||items.length)}</h3>
       <table><thead><tr><th>الرابط</th><th>اسم الدخول</th><th>الباسورد</th><th>الحالة</th><th>القائمة</th><th>تعليق</th></tr></thead>
       <tbody>${items.map(it=>`<tr>
-        <td class="mono trunc" title="${esc(it.url||'')}">${esc(it.url||'—')}</td><td class="mono">${esc(it.username||'—')}${cBtn(it.username)}</td>
+        <td class="mono">${ell(it.url)}</td><td class="mono">${ell(it.username)}${cBtn(it.username)}</td>
         <td class="mono">${esc(it.password||'—')}${cBtn(it.password)}</td>
         <td><select class="stsel" data-id="${esc(it.id)}" onchange="setStatus(this.dataset.id,this.value)">
           ${Object.keys(STATUS_AR).map(k=>`<option value="${k}" ${it.status===k?'selected':''}>${STATUS_AR[k]}</option>`).join('')}
@@ -1196,7 +1197,7 @@ async function clientCheck(){
       ${r.phones&&r.phones.length?`<div class="hint" style="color:var(--gold2)">⚠ أرقام (تخمين غير مؤكد — مش من خانة رسمية، راجعها قبل ما تعتمد عليها): <b class="mono">${r.phones.map(esc).join('، ')}</b></div>`:''}
       ${r.latest_seen?`<div class="hint">آخر ظهور: ${esc((r.latest_seen||'').replace('T',' ').slice(0,16))}</div>`:''}
       ${recs.length?`<h3 style="margin-top:16px">🔐 سجلات السرقة (${recs.length}) ${r.stealer_locked?`<button class="btn sm" onclick="previewUnlock('email',{value:lastClient.email,is_email:true,_after:'reloadClient'})">🔓 افتح الباسوردات المقفولة (${fmt(r.stealer_locked)})</button>`:''}</h3><table><thead><tr><th>الموقع</th><th>اسم الدخول</th><th>الباسورد</th><th>القوة</th><th>التاريخ</th></tr></thead><tbody>
-        ${recs.map((x,i)=>`<tr><td class="mono trunc" title="${esc(x.url)}">${esc(x.url)}</td><td class="mono">${esc(x.username)}${cBtn(x.username)}</td>
+        ${recs.map((x,i)=>`<tr><td class="mono">${ell(x.url)}</td><td class="mono">${ell(x.username)}${cBtn(x.username)}</td>
           <td style="white-space:nowrap">${pwCell('clpw'+i,x.password)}</td>
           <td>${strengthBar(x.password_strength)}</td>
           <td class="mono" style="white-space:nowrap">${x.added_at?esc((x.added_at).replace('T',' ').slice(0,10)):'—'}</td></tr>`).join('')}</tbody></table>`:''}
@@ -1319,6 +1320,7 @@ function clientReport(){
 const PW={};
 function copyText(b){ const v=b.getAttribute('data-v')||''; navigator.clipboard.writeText(v).then(()=>{const o=b.textContent;b.textContent='✓';b.classList.add('ok');setTimeout(()=>{b.textContent=o;b.classList.remove('ok');},900);}).catch(()=>toast('المتصفح منع النسخ')); }
 function cBtn(v){ if(v==null) return ''; const s=String(v); if(!s||s==='—'||/[•●]/.test(s)) return ''; return ` <button class="cpy" title="نسخ" onclick="copyText(this)" data-v="${esc(s)}">📋</button>`; }
+function ell(v){ const s=(v==null||v==='')?'—':String(v); return `<span class="ellip" title="${esc(s)}">${esc(s)}</span>`; }
 function pwCell(id,pw){ const s=(pw==null?'':String(pw)); return `<span class="mono">${esc(s||'—')}</span>${cBtn(s)}`; }
 function memLink(k){ if(!k||k==='—') return '—';
   const label=k==='المالك'?'<span class="pill src">المالك</span>':esc(k);
@@ -1358,8 +1360,8 @@ async function openProfile(k){
           <td style="color:${(e.delta_total||0)<0?'var(--red)':'var(--green)'}">${e.delta_total||0}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">مفيش صرف</div>'}
       <h3 style="margin-top:16px">كل السجلات اللي فتحها (${(r.records||[]).length})</h3>
       ${(r.records||[]).length?`<table><thead><tr><th>التاريخ والوقت</th><th>العميل</th><th>الموقع</th><th>الباسورد</th></tr></thead><tbody>
-        ${r.records.map((x,i)=>`<tr><td class="mono" style="white-space:nowrap">${d(x.unlocked_at)}</td><td class="mono">${esc(x.client)}${cBtn(x.client)}</td>
-          <td class="mono trunc" title="${esc(x.url)}">${esc(x.url)}</td><td style="white-space:nowrap">${pwCell('ppw'+i,x.password)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">مفيش سجلات</div>'}
+        ${r.records.map((x,i)=>`<tr><td class="mono" style="white-space:nowrap">${d(x.unlocked_at)}</td><td class="mono">${ell(x.client)}${cBtn(x.client)}</td>
+          <td class="mono">${ell(x.url)}</td><td style="white-space:nowrap">${pwCell('ppw'+i,x.password)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">مفيش سجلات</div>'}
     </div>`;
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
@@ -1414,9 +1416,9 @@ async function loadTeamData(){
         <table><thead><tr><th>التاريخ والوقت</th><th>العضو</th><th>العميل</th><th>الموقع</th><th>الباسورد</th></tr></thead>
         <tbody>${rows.map((x,i)=>`<tr>
           <td class="mono" style="white-space:nowrap">${esc((x.unlocked_at||'').replace('T',' ').slice(0,16))}</td>
-          <td class="mono">${memLink(x.member)}</td>
-          <td class="mono">${esc(x.client)}${cBtn(x.client)}</td>
-          <td class="mono trunc" title="${esc(x.url)}">${esc(x.url)}</td>
+          <td class="mono"><span class="ellip" title="${esc(x.member)}">${memLink(x.member)}</span></td>
+          <td class="mono">${ell(x.client)}${cBtn(x.client)}</td>
+          <td class="mono">${ell(x.url)}</td>
           <td style="white-space:nowrap">${pwCell('spw'+i,x.password)}</td></tr>`).join('')}</tbody></table></div>`;
     }else if(teamTab==='activity'){
       const r=await api('/api/team/activity?page=1');
