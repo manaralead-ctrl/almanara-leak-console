@@ -147,6 +147,7 @@
     <button data-tab="bulk" onclick="go('bulk')">📋 فحص جماعي</button>
     <button data-tab="client" onclick="go('client')">🛡️ فحص العميل</button>
     <button data-tab="phone" onclick="go('phone')">📞 فحص بالرقم</button>
+    <button data-tab="bulkphone" onclick="go('bulkphone')">📱 أرقام بالجملة</button>
     <div class="seclabel">بحث</div>
     <button data-tab="email" onclick="go('email')">✉️ إيميل / رقم</button>
     <button data-tab="domain" onclick="go('domain')">🌐 دومين</button>
@@ -206,6 +207,20 @@
     </section>
 
     <!-- EMAIL -->
+    <section data-pane="bulkphone" class="hidden">
+      <h1>فحص أرقام بالجملة</h1>
+      <p class="sub">سطر لكل عميل: «الاسم، الرقم» (أو الرقم لوحده). بيتفحص كل رقم ويطلّع إكسيل فيه الاسم بتاعك + حالة كل رقم. قراءة فقط، مفيش صرف نقط. لحد ٢٠٠ سطر.</p>
+      <div class="box">
+        <textarea id="bpInput" rows="7" placeholder="أحمد علي، 01000000000&#10;ليلى، 966500000000&#10;0100xxxxxxx" dir="rtl" style="width:100%"></textarea>
+        <div class="inline" style="margin-top:10px">
+          <button class="btn" onclick="bulkPhone()">افحص الكل</button>
+          <button class="btn ghost" id="bpXlsx" style="display:none" onclick="bulkPhoneExport()">⬇️ تحميل Excel</button>
+        </div>
+        <div class="hint">النظام مش بيجيب الأسماء من التسريبات — الاسم اللي بيظهر هو اللي إنت بتكتبه (عملاؤك).</div>
+      </div>
+      <div id="bpResult"></div>
+    </section>
+
     <section data-pane="client" class="hidden">
       <h1>فحص العميل</h1>
       <p class="sub">اكتب إيميل العميل، تطلعلك كل تفاصيل التسريب في صفحة واحدة تقراها في المكالمة، وتقدر تطبع تقرير بهوية المنارة تبعتهوله.</p>
@@ -1303,6 +1318,41 @@ async function phoneCheck(){
   }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
 }
 function reloadPhone(){ if(lastPhone&&lastPhone.phone){ $('#phInput').value=lastPhone.phone; phoneCheck(); } }
+let bpTimer=null, bpJob=null;
+function bpRender(box, rows, status, total){
+  const done=rows.length, pct=total?Math.round(done/total*100):0;
+  const bar=status==='running'
+    ? `<div class="hint">بيفحص... ${done} / ${total}<div style="height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:var(--gold2);transition:.3s"></div></div></div>`
+    : `<div class="hint">خلص — ${done} رقم. تقدر تحمّل الإكسيل فوق.</div>`;
+  box.innerHTML=`<div class="box"><h3>النتيجة (${done}${status==='running'?' / '+total:''})</h3>${bar}
+    <table style="margin-top:10px"><thead><tr><th>الاسم</th><th>الرقم</th><th>الحالة</th><th>سجلات سرقة</th><th>كومبوليست</th><th>خام</th><th>دارك ويب</th></tr></thead>
+    <tbody>${rows.map(x=>`<tr>
+      <td>${esc(x.name||'—')}</td><td class="mono">${esc(x.number)}</td>
+      <td>${(x.errors&&x.errors.includes('short'))?'<span class="pill lock">رقم غلط</span>':(x.exposed?'<span class="pill" style="background:#5b1a1a;color:#ffb4b4">مكشوف</span>':'<span class="pill" style="background:#17402a;color:#7ee0a6">نظيف</span>')}</td>
+      <td style="color:${x.stealer_total?'var(--red)':'var(--muted)'}">${fmt(x.stealer_total)}</td>
+      <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
+      <td>${fmt(x.raw_total)}</td><td>${fmt(x.darkweb_total)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+async function bulkPhone(){
+  const v=$('#bpInput').value.trim();
+  if(!v){ toast('الزق الأرقام الأول'); return; }
+  if(bpTimer){ clearInterval(bpTimer); bpTimer=null; }
+  $('#bpXlsx').style.display='none';
+  const box=$('#bpResult'); box.innerHTML='<div class="box"><div class="spin">...ببدأ الفحص</div></div>';
+  try{
+    const r=await api('/api/bulk-phone/start',{method:'POST',body:JSON.stringify({rows:v})});
+    bpJob=r.job; const total=r.total;
+    const poll=async()=>{
+      try{
+        const s=await api('/api/bulk-phone/status?job='+encodeURIComponent(bpJob));
+        bpRender(box, s.results||[], s.status, total);
+        if(s.status!=='running'){ clearInterval(bpTimer); bpTimer=null; $('#bpXlsx').style.display=''; }
+      }catch(e){ clearInterval(bpTimer); bpTimer=null; box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+    };
+    await poll(); bpTimer=setInterval(poll,1500);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function bulkPhoneExport(){ if(bpJob) window.location='/api/bulk-phone/export?job='+encodeURIComponent(bpJob); }
 let lastClient=null;
 async function clientCheck(){
   const email=($('#clInput').value||'').trim().toLowerCase();

@@ -22,9 +22,11 @@ import threading
 import uuid
 import secrets
 
+import io
+
 import requests
 from flask import (
-    Flask, request, jsonify, session, send_from_directory
+    Flask, request, jsonify, session, send_from_directory, send_file
 )
 
 LEAKRADAR_BASE = os.environ.get("LEAKRADAR_BASE_URL", "https://api.leakradar.io").rstrip("/")
@@ -766,6 +768,174 @@ def _run_bulk_domain_job(job_id, domains):
 
 
 BULK_DOMAIN_MAX = 30
+
+
+def _scan_phone(number):
+    """Summary exposure for one phone number (reads only, no points): raw +
+    dark-web full-text, plus the number used as a username in stealer/combo."""
+    core = re.sub(r"[^0-9]", "", number)
+    row = {"number": number, "raw_total": 0, "darkweb_total": 0,
+           "stealer_total": 0, "combolist_total": 0, "errors": []}
+    if len(core) < 7:
+        row["errors"].append("short")
+        row["exposed"] = False
+        return row
+    try:
+        row["stealer_total"] = lr_request("POST", "/search/email",
+            params={"page": 1, "page_size": 1},
+            json_body={"email": core, "is_email": False}).get("total", 0)
+    except LRError:
+        row["errors"].append("stealer")
+    try:
+        row["combolist_total"] = lr_request("POST", "/search/combolist/username",
+            params={"page": 1, "page_size": 1},
+            json_body={"username": core}).get("total", 0)
+    except LRError:
+        row["errors"].append("combolist")
+    try:
+        row["raw_total"] = lr_request("POST", "/search/raw/count",
+            json_body={"q": core, "q_exact": True}).get("total", 0)
+    except LRError:
+        row["errors"].append("raw")
+    try:
+        row["darkweb_total"] = lr_request("POST", "/search/dark-web",
+            params={"page": 1, "page_size": 1},
+            json_body={"query": core}).get("total", 0)
+    except LRError:
+        row["errors"].append("darkweb")
+    row["exposed"] = bool(row["raw_total"] or row["darkweb_total"]
+                          or row["stealer_total"] or row["combolist_total"])
+    return row
+
+
+def _parse_phone_rows(raw):
+    """Each line is 'name, number' or just 'number'. The name is the user's own
+    (these are his clients) — we never derive names from leaked data."""
+    lines = raw if isinstance(raw, list) else str(raw or "").splitlines()
+    out, seen = [], set()
+    for ln in lines:
+        ln = str(ln).strip()
+        if not ln:
+            continue
+        name, number = "", ln
+        m = re.split(r"[,\t;\u060c\u061b]", ln, maxsplit=1)
+        if len(m) == 2:
+            a, b = m[0].strip(), m[1].strip()
+            # whichever side has more digits is the number
+            if len(re.sub(r"\D", "", b)) >= len(re.sub(r"\D", "", a)):
+                name, number = a, b
+            else:
+                name, number = b, a
+        core = re.sub(r"[^0-9]", "", number)
+        if len(core) < 7 or core in seen:
+            if len(core) < 7:
+                out.append({"name": name, "number": number})  # keep, flagged bad later
+            continue
+        seen.add(core)
+        out.append({"name": name, "number": number})
+    return out[:200]
+
+
+def _run_bulk_phone_job(job_id, rows):
+    for r in rows:
+        try:
+            res = _scan_phone(r["number"])
+        except Exception:
+            res = {"number": r["number"], "errors": ["fatal"], "raw_total": 0,
+                   "darkweb_total": 0, "stealer_total": 0, "combolist_total": 0,
+                   "exposed": False}
+        res["name"] = r.get("name", "")
+        with _JOBS_LOCK:
+            j = _JOBS.get(job_id)
+            if not j or j.get("cancelled"):
+                return
+            j["results"].append(res)
+            j["done"] = len(j["results"])
+        time.sleep(0.2)
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        if j:
+            j["status"] = "done"
+
+
+@app.post("/api/bulk-phone/start")
+@login_required
+def bulk_phone_start():
+    data = request.get_json(silent=True) or {}
+    rows = _parse_phone_rows(data.get("rows") or data.get("numbers") or "")
+    if not rows:
+        return jsonify({"detail": "اكتب رقم واحد صحيح على الأقل"}), 400
+    job_id = uuid.uuid4().hex
+    with _JOBS_LOCK:
+        for k in [k for k, v in _JOBS.items() if v.get("status") == "done"][:-3]:
+            _JOBS.pop(k, None)
+        _JOBS[job_id] = {"status": "running", "total": len(rows),
+                         "done": 0, "results": [], "cancelled": False,
+                         "kind": "phone"}
+    threading.Thread(target=_run_bulk_phone_job, args=(job_id, rows),
+                     daemon=True).start()
+    return jsonify({"job": job_id, "total": len(rows)})
+
+
+@app.get("/api/bulk-phone/status")
+@login_required
+def bulk_phone_status():
+    job_id = request.args.get("job", "")
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        if not j:
+            return jsonify({"detail": "المهمة مش موجودة أو انتهت صلاحيتها"}), 404
+        return jsonify({"status": j["status"], "total": j["total"],
+                        "done": j["done"], "results": list(j["results"])})
+
+
+@app.get("/api/bulk-phone/export")
+@login_required
+def bulk_phone_export():
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    job_id = request.args.get("job", "")
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        rows = list(j["results"]) if j else []
+    if not rows:
+        return jsonify({"detail": "مفيش نتايج للتصدير"}), 404
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "فحص الأرقام"
+    ws.sheet_view.rightToLeft = True
+    headers = ["الاسم", "الرقم", "الحالة", "سجلات سرقة", "كومبوليست",
+               "خام (raw)", "دارك ويب"]
+    ws.append(headers)
+    hfill = PatternFill("solid", fgColor="13233F")
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = hfill
+        c.alignment = Alignment(horizontal="center")
+    for r in rows:
+        ws.append([
+            r.get("name", ""),
+            r.get("number", ""),
+            "مكشوف" if r.get("exposed") else "نظيف",
+            r.get("stealer_total", 0),
+            r.get("combolist_total", 0),
+            r.get("raw_total", 0),
+            r.get("darkweb_total", 0),
+        ])
+    red = Font(color="B00000", bold=True)
+    green = Font(color="177A3A")
+    for i, r in enumerate(rows, start=2):
+        ws.cell(row=i, column=3).font = red if r.get("exposed") else green
+    widths = [26, 20, 12, 12, 12, 12, 12]
+    for col, w in enumerate(widths, start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(col)].width = w
+    ws.freeze_panes = "A2"
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name="almanara_phone_check.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @app.post("/api/bulk-domain/start")
