@@ -150,6 +150,7 @@
     <div class="seclabel">بحث</div>
     <button data-tab="email" onclick="go('email')">✉️ إيميل / رقم</button>
     <button data-tab="domain" onclick="go('domain')">🌐 دومين</button>
+    <button data-tab="bulkdom" onclick="go('bulkdom')">🌐 مواقع بالجملة</button>
     <button data-tab="combolist" onclick="go('combolist')">🧩 كومبوليست</button>
     <button data-tab="darkweb" onclick="go('darkweb')">🕸️ دارك ويب</button>
     <button data-tab="advanced" onclick="go('advanced')">⚙️ بحث متقدم</button>
@@ -268,6 +269,17 @@
         </div>
       </div>
       <div id="domResult"></div>
+    </section>
+
+    <section data-pane="bulkdom" class="hidden">
+      <h1>فحص مواقع بالجملة</h1>
+      <p class="sub">الزق كل المواقع (سطر لكل موقع، أو مفصولة بمسافات/فواصل) — لحد ٣٠ موقع. بتتفحص واحد واحد قدامك، وكل موقع تدوس عليه يوديك لتفاصيله الكاملة.</p>
+      <div class="box">
+        <textarea id="bdInput" rows="6" placeholder="example.com&#10;https://site2.com&#10;site3.net" dir="ltr" style="width:100%"></textarea>
+        <div class="inline" style="margin-top:10px"><button class="btn" onclick="bulkDomain()">افحص الكل</button></div>
+        <div class="hint">بيقبل اللينك الكامل — بيطلّع الدومين لوحده. قراءة فقط، مفيش صرف نقط.</div>
+      </div>
+      <div id="bdResult"></div>
     </section>
 
     <!-- COMBOLIST -->
@@ -784,6 +796,48 @@ async function runEnrich(){
 }
 function statHtml2(k,v,cls){return `<div class="stat"><div class="k">${esc(k)}</div><div class="v ${cls||''}">${fmt(v??0)}</div></div>`;}
 
+let bdTimer=null;
+function bdRender(box, rows, status, total){
+  const done=rows.length, pct=total?Math.round(done/total*100):0;
+  const bar=status==='running'
+    ? `<div class="hint">بيفحص... ${done} / ${total}<div style="height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:var(--gold2);transition:.3s"></div></div></div>`
+    : `<div class="hint">خلص — ${done} موقع.</div>`;
+  box.innerHTML=`<div class="box"><h3>النتيجة (${done}${status==='running'?' / '+total:''})</h3>${bar}
+    <table style="margin-top:10px"><thead><tr><th>الموقع</th><th>الحالة</th><th>موظفين</th><th>عملاء</th><th>طرف ثالث</th><th>باسوردات ضعيفة</th><th>كومبوليست</th><th>خام</th><th>دارك ويب</th></tr></thead>
+    <tbody>${rows.map(x=>`<tr>
+      <td class="mono"><a href="#" onclick="openDomain('${esc(x.domain)}');return false" style="color:var(--gold2)">${esc(x.domain)}</a></td>
+      <td>${x.exposed?'<span class="pill" style="background:#5b1a1a;color:#ffb4b4">مكشوف</span>':'<span class="pill" style="background:#17402a;color:#7ee0a6">نظيف</span>'}</td>
+      <td style="color:${x.employees?'var(--red)':'var(--muted)'}">${fmt(x.employees)}</td>
+      <td style="color:${x.customers?'var(--gold2)':'var(--muted)'}">${fmt(x.customers)}</td>
+      <td>${fmt(x.third_parties)}</td>
+      <td style="color:${x.pw_weak?'var(--red)':'var(--muted)'}">${fmt(x.pw_weak)}</td>
+      <td style="color:${x.combolist_total?'var(--purple)':'var(--muted)'}">${fmt(x.combolist_total)}</td>
+      <td>${fmt(x.raw_total)}</td><td>${fmt(x.darkweb_total)}</td>
+    </tr>`).join('')}</tbody></table>
+    <div class="hint">دوس على أي موقع يفتحلك تفاصيله الكاملة (موظفين/عملاء/كومبوليست/خام/دارك ويب).</div></div>`;
+}
+async function bulkDomain(){
+  const v=$('#bdInput').value.trim();
+  if(!v){ toast('الزق المواقع الأول'); return; }
+  if(bdTimer){ clearInterval(bdTimer); bdTimer=null; }
+  const box=$('#bdResult'); box.innerHTML='<div class="box"><div class="spin">...ببدأ الفحص</div></div>';
+  try{
+    const r=await api('/api/bulk-domain/start',{method:'POST',body:JSON.stringify({domains:v})});
+    if(r.truncated) toast('اتفحص أول ٣٠ موقع بس');
+    const job=r.job, total=r.total;
+    const poll=async()=>{
+      try{
+        const s=await api('/api/bulk-domain/status?job='+encodeURIComponent(job));
+        bdRender(box, s.results||[], s.status, total);
+        if(s.status!=='running'){ clearInterval(bdTimer); bdTimer=null; }
+      }catch(e){ clearInterval(bdTimer); bdTimer=null; box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+    };
+    await poll(); bdTimer=setInterval(poll,1500);
+  }catch(e){ box.innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function openDomain(d){ go('domain'); $('#domInput').value=d; domView='employees';
+  document.querySelectorAll('#domView button').forEach(x=>x.classList.toggle('on',x.dataset.v==='employees'));
+  scanDomain(1); }
 /* open one email's full detail (all datasets) in the بحث شامل tab */
 function openDetail(email){
   go('client'); $('#clInput').value=email; clientCheck();

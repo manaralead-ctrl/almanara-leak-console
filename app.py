@@ -686,6 +686,120 @@ def bulk_status():
                         "done": j["done"], "results": list(j["results"])})
 
 
+def _scan_domain(raw):
+    """Full per-domain exposure picture (reads only, no points): the domain
+    report (employees/customers/third parties + password strength), plus
+    combolist, raw and dark-web totals. The hostname is extracted first."""
+    dom = _dom(raw)  # raises LRError on a bad value; caller guards it
+    row = {"domain": dom, "employees": 0, "customers": 0, "third_parties": 0,
+           "pw_weak": 0, "combolist_total": 0, "raw_total": 0,
+           "darkweb_total": 0, "errors": []}
+    try:
+        rep = lr_request("GET", f"/search/domain/{dom}")
+        row["employees"] = rep.get("employees_compromised", 0)
+        row["customers"] = rep.get("customers_compromised", 0)
+        row["third_parties"] = rep.get("third_parties_compromised", 0)
+        cp = rep.get("customer_passwords") or {}
+        row["pw_weak"] = ((cp.get("too_weak") or {}).get("qty", 0)
+                          + (cp.get("weak") or {}).get("qty", 0))
+    except LRError:
+        row["errors"].append("report")
+    try:
+        row["combolist_total"] = lr_request(
+            "GET", f"/search/combolist/domain/{dom}",
+            params={"page": 1, "page_size": 1}).get("total", 0)
+    except LRError:
+        row["errors"].append("combolist")
+    try:
+        row["raw_total"] = lr_request("POST", "/search/raw/count",
+                                      json_body={"q": dom}).get("total", 0)
+    except LRError:
+        row["errors"].append("raw")
+    try:
+        row["darkweb_total"] = lr_request(
+            "POST", "/search/dark-web", params={"page": 1, "page_size": 1},
+            json_body={"query": dom}).get("total", 0)
+    except LRError:
+        row["errors"].append("darkweb")
+    row["exposed"] = bool(row["employees"] or row["customers"]
+                          or row["third_parties"] or row["combolist_total"]
+                          or row["raw_total"] or row["darkweb_total"])
+    return row
+
+
+def _parse_domains(raw):
+    parts = raw if isinstance(raw, list) else re.split(r"[\s,;]+", str(raw or ""))
+    out, seen = [], set()
+    for p in parts:
+        d = str(p).strip()
+        if not d:
+            continue
+        try:
+            d = _dom(d)
+        except LRError:
+            continue
+        if d not in seen:
+            seen.add(d)
+            out.append(d)
+    return out
+
+
+def _run_bulk_domain_job(job_id, domains):
+    for dom in domains:
+        try:
+            row = _scan_domain(dom)
+        except Exception:
+            row = {"domain": dom, "errors": ["fatal"], "employees": 0,
+                   "customers": 0, "third_parties": 0, "pw_weak": 0,
+                   "combolist_total": 0, "raw_total": 0, "darkweb_total": 0}
+        with _JOBS_LOCK:
+            j = _JOBS.get(job_id)
+            if not j or j.get("cancelled"):
+                return
+            j["results"].append(row)
+            j["done"] = len(j["results"])
+        time.sleep(0.2)
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        if j:
+            j["status"] = "done"
+
+
+BULK_DOMAIN_MAX = 30
+
+
+@app.post("/api/bulk-domain/start")
+@login_required
+def bulk_domain_start():
+    data = request.get_json(silent=True) or {}
+    domains = _parse_domains(data.get("domains"))
+    if not domains:
+        return jsonify({"detail": "اكتب موقع واحد صحيح على الأقل"}), 400
+    truncated = len(domains) > BULK_DOMAIN_MAX
+    domains = domains[:BULK_DOMAIN_MAX]
+    job_id = uuid.uuid4().hex
+    with _JOBS_LOCK:
+        for k in [k for k, v in _JOBS.items() if v.get("status") == "done"][:-3]:
+            _JOBS.pop(k, None)
+        _JOBS[job_id] = {"status": "running", "total": len(domains),
+                         "done": 0, "results": [], "cancelled": False}
+    threading.Thread(target=_run_bulk_domain_job, args=(job_id, domains),
+                     daemon=True).start()
+    return jsonify({"job": job_id, "total": len(domains), "truncated": truncated})
+
+
+@app.get("/api/bulk-domain/status")
+@login_required
+def bulk_domain_status():
+    job_id = request.args.get("job", "")
+    with _JOBS_LOCK:
+        j = _JOBS.get(job_id)
+        if not j:
+            return jsonify({"detail": "المهمة مش موجودة أو انتهت صلاحيتها"}), 404
+        return jsonify({"status": j["status"], "total": j["total"],
+                        "done": j["done"], "results": list(j["results"])})
+
+
 @app.post("/api/bulk-check")
 @login_required
 def bulk_check():
