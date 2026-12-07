@@ -1707,7 +1707,12 @@ def handle_lr(e):
 
 @app.get("/")
 def index():
-    return send_from_directory(BASE_DIR, "index.html")
+    resp = send_from_directory(BASE_DIR, "index.html")
+    # Always serve the latest page: the console is a single HTML file that
+    # changes on every deploy, so a cached copy would hide fixes.
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 
 
 @app.get("/healthz")

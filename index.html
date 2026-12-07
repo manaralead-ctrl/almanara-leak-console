@@ -770,9 +770,12 @@ async function runEnrich(){
     const rw=r.raw||{};
     if((rw.items||rw.results||[]).length) blocks+=`<div class="box"><h3>بلوكات خام (raw) — ${fmt(r.raw_total||0)}</h3>
       ${(rw.items||rw.results||[]).map(it=>{
-        const meta=[it.entry_name||it.file_name||it.path, it.folder_name||it.folder, it.category,
+        const snip=it.snippet||it.content||'';
+        const isUnlocked=it.already_unlocked||it.unlocked;
+        const meta=[it.original_file_name||it.display_name||it.entry_name||it.file_name||it.path, it.category,
           it.container_id?('حاوية '+it.container_id):null, it.ingested_at?dshort(it.ingested_at):null].filter(Boolean).map(esc).join(' · ');
-        return `<div class="dwpost"><div class="m">${meta} · ${it.unlocked?'<span class="pill open">مفتوح</span>':'<span class="pill lock">مقفول</span>'}</div>${it.content?`<div class="c">${esc(it.content)}</div>`:''}</div>`;
+        const btn=(!snip&&!isUnlocked&&it.container_id!=null&&it.seq!=null)?`<button class="btn sm" style="margin-inline-start:8px" onclick='rawUnlock(${JSON.stringify(it.container_id)},${JSON.stringify(it.entry_path)},${JSON.stringify(it.seq)},"enrich")'>🔓 افتح (نقطة)</button>`:'';
+        return `<div class="dwpost"><div class="m">${meta} · ${isUnlocked?'<span class="pill open">مفتوح</span>':'<span class="pill lock">مقفول</span>'}${btn}</div>${snip?`<div class="c">${esc(snip)}</div>`:''}</div>`;
       }).join('')}</div>`;
     const errs=(r.errors||[]).length?`<div class="msg note">بعض المصادر ما ردّتش: ${r.errors.map(e=>esc(e.src)).join(', ')}</div>`:'';
     const none = !blocks ? '<div class="box"><div class="empty">مفيش نتايج في أي مصدر 👍</div></div>' : '';
@@ -1309,7 +1312,7 @@ async function rawUnlock(cid, ep, seq, ctx){
   $('#ruGo').onclick=async()=>{
     $('#ruGo').disabled=true; $('#ruGo').textContent='...بفتح';
     try{ await api('/api/raw/unlock-part',{method:'POST',body:JSON.stringify({container_id:cid,entry_path:ep,seq:seq,confirm:true})});
-      closeModal(); toast('تم فتح البلوك ✓',true); if(ctx==='phone'){reloadPhone();}else if(ctx==='domain'){scanDomain(lastDomain?lastDomain.page:1);}else{reloadClient();}
+      closeModal(); toast('تم فتح البلوك ✓',true); if(ctx==='phone'){reloadPhone();}else if(ctx==='domain'){scanDomain(lastDomain?lastDomain.page:1);}else if(ctx==='enrich'){runEnrich();}else{reloadClient();}
     }catch(e){ toast(e.message); $('#ruGo').disabled=false; $('#ruGo').textContent='تأكيد وفتح'; }
   };
 }
